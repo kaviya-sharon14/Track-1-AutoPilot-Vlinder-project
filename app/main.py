@@ -1,6 +1,9 @@
 """FastAPI entry point for ApplyPilot."""
 
+import csv
+import io
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
 from fastapi import FastAPI, Header, HTTPException
@@ -11,14 +14,18 @@ from app.config import settings
 from app.dashboard import DASHBOARD_HTML
 from app.db.database import init_db
 from app.db.repository import Repository
-from app.models.schemas import Opportunity
+from app.models.schemas import Opportunity, OpportunityCreate, OpportunityStatus, OpportunityType
 from app.scheduler.jobs import create_scheduler, resume_on_startup
-from app.services.calendar_sync import CalendarSyncService, GoogleCalendarClient
+from app.services.calendar_sync import CalendarSyncService, GoogleCalendarClient, parse_iso_datetime
 from app.services.extractor import LLMClient
 from app.services.gmail_watcher import GmailWatcher, GoogleGmailClient
 from app.services.google_auth import GoogleAuthExpiredError, load_google_credentials
 from app.services.pipeline import confirm_pending_question, process_capture
-from app.services.reminders import dispatch_due_reminders, schedule_deadline_reminders
+from app.services.reminders import (
+    check_passed_interviews,
+    dispatch_due_reminders,
+    schedule_deadline_reminders,
+)
 from app.services.sheets_sync import GoogleSheetsClient, SheetsSyncService
 
 
@@ -31,6 +38,43 @@ class CaptureRequest(BaseModel):
 class ConfirmRequest(BaseModel):
     question_id: int
     answer: str
+
+
+class LoginRequest(BaseModel):
+    token: str = ""
+
+
+class ManualOpportunityRequest(BaseModel):
+    type: OpportunityType = OpportunityType.JOB
+    company: str
+    role: str = ""
+    platform: str = ""
+    link: str = ""
+    status: OpportunityStatus = OpportunityStatus.APPLIED
+    round: str = ""
+    next_step: str = ""
+    due_at: str = ""
+
+
+class OpportunityPatchRequest(BaseModel):
+    type: Optional[OpportunityType] = None
+    company: Optional[str] = None
+    role: Optional[str] = None
+    platform: Optional[str] = None
+    link: Optional[str] = None
+    status: Optional[OpportunityStatus] = None
+    round: Optional[str] = None
+    next_step: Optional[str] = None
+    due_at: Optional[str] = None
+
+
+class CsvPreviewRequest(BaseModel):
+    csv_text: str
+
+
+class CsvImportRequest(BaseModel):
+    rows: list[dict[str, Any]]
+    skip_duplicates: bool = True
 
 
 class AppState:
@@ -106,10 +150,16 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="ApplyPilot", version="0.1.0", lifespan=lifespan)
 
 
-def _verify_extension_token(x_extension_token: Optional[str]) -> None:
+def _verify_owner_token(
+    x_extension_token: Optional[str] = None,
+    x_owner_token: Optional[str] = None,
+) -> None:
     expected = state.extension_token
-    if expected and x_extension_token != expected:
-        raise HTTPException(status_code=401, detail="Invalid or missing extension token")
+    if not expected:
+        return
+    provided = x_owner_token or x_extension_token
+    if provided != expected:
+        raise HTTPException(status_code=401, detail="Invalid or missing owner token")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -118,12 +168,69 @@ def dashboard_page() -> str:
     return DASHBOARD_HTML
 
 
+@app.get("/api/auth/status")
+def api_auth_status() -> dict[str, bool]:
+    return {"token_required": bool(state.extension_token)}
+
+
+@app.post("/api/auth/login")
+def api_auth_login(body: LoginRequest) -> dict[str, bool]:
+    if state.extension_token and body.token != state.extension_token:
+        raise HTTPException(status_code=401, detail="Invalid owner token")
+    return {"ok": True}
+
+
 @app.get("/api/dashboard")
-def api_dashboard() -> dict[str, Any]:
-    """Return opportunities, pending questions, reminders, and audit logs for the dashboard."""
+def api_dashboard(
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    """Return summary, needs_action, opportunities, reminders, and audit logs."""
+    _verify_owner_token(x_extension_token, x_owner_token)
     repo = state.get_repo()
+    now = datetime.now(timezone.utc)
+    check_passed_interviews(repo, now=now)
+
     opps = repo.list_opportunities()
     opp_map = {o.id: o for o in opps}
+    pending = repo.get_open_pending_questions()
+
+    deadlines_48h: list[dict[str, Any]] = []
+    followups_due: list[dict[str, Any]] = []
+    upcoming_count = 0
+    awaiting_count = 0
+    selected_count = 0
+    rejected_count = 0
+
+    for o in opps:
+        if o.status == OpportunityStatus.SELECTED:
+            selected_count += 1
+        elif o.status == OpportunityStatus.REJECTED:
+            rejected_count += 1
+        elif o.status in {OpportunityStatus.COMPLETED, OpportunityStatus.SUBMITTED}:
+            awaiting_count += 1
+        elif o.status in {
+            OpportunityStatus.ROUND_SCHEDULED,
+            OpportunityStatus.SHORTLISTED,
+            OpportunityStatus.REGISTERED,
+        }:
+            upcoming_count += 1
+
+        if o.due_at and o.status not in {
+            OpportunityStatus.SELECTED,
+            OpportunityStatus.REJECTED,
+            OpportunityStatus.NO_RESPONSE,
+            OpportunityStatus.COMPLETED,
+        }:
+            dt = parse_iso_datetime(o.due_at)
+            if dt and now <= dt <= now + timedelta(hours=48):
+                deadlines_48h.append(o.model_dump(mode="json"))
+
+        if o.status in {OpportunityStatus.APPLIED, OpportunityStatus.REGISTERED}:
+            created_dt = parse_iso_datetime(o.created_at)
+            if created_dt and (now - created_dt) >= timedelta(days=7):
+                followups_due.append(o.model_dump(mode="json"))
+
     reminders = []
     for r in repo.list_reminders(limit=50):
         o = opp_map.get(r.opportunity_id)
@@ -134,37 +241,42 @@ def api_dashboard() -> dict[str, Any]:
                 "role": o.role if o else "",
             }
         )
+
     return {
         "demo_mode": settings.demo_mode,
+        "summary": {
+            "total_applied": len(opps),
+            "upcoming": upcoming_count,
+            "awaiting_result": awaiting_count,
+            "selected": selected_count,
+            "rejected": rejected_count,
+        },
+        "needs_action": {
+            "deadlines_48h": deadlines_48h,
+            "pending_confirmations": [q.model_dump(mode="json") for q in pending],
+            "followups_due": followups_due,
+        },
         "opportunities": [o.model_dump(mode="json") for o in opps],
-        "pending_questions": [q.model_dump(mode="json") for q in repo.get_open_pending_questions()],
+        "pending_questions": [q.model_dump(mode="json") for q in pending],
         "reminders": reminders,
         "audit_logs": [a.model_dump(mode="json") for a in repo.list_audit_logs(limit=25)],
     }
 
 
 @app.post("/api/reminders/check")
-def api_check_reminders() -> dict[str, Any]:
-    """Dispatch any due reminders now and return the alert messages."""
+def api_check_reminders(
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _verify_owner_token(x_extension_token, x_owner_token)
     repo = state.get_repo()
     alerts: list[str] = []
     count = dispatch_due_reminders(repo, alerts.append, demo_mode=settings.demo_mode)
     return {"dispatched": count, "alerts": alerts}
 
 
-@app.post("/api/demo/seed")
-def api_demo_seed() -> dict[str, int]:
-    """Seed synthetic demo opportunities if the database is empty."""
-    from demo.seed_demo import seed_demo
-
-    repo = state.get_repo()
-    count = seed_demo(repo.db_path)
-    return {"seeded": count}
-
-
 @app.get("/health")
 def health() -> dict[str, str]:
-    """Return service health status."""
     return {
         "status": "ok",
         "service": "applypilot",
@@ -176,9 +288,9 @@ def health() -> dict[str, str]:
 def api_capture(
     body: CaptureRequest,
     x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
 ) -> dict[str, Any]:
-    """Receive page text/URL from Chrome extension and return preview + question_id."""
-    _verify_extension_token(x_extension_token)
+    _verify_owner_token(x_extension_token, x_owner_token)
     combined = f"Title: {body.title}\nURL: {body.url}\n\n{body.text}".strip()
     outcome = process_capture(
         state.get_repo(),
@@ -197,9 +309,9 @@ def api_capture(
 def api_confirm(
     body: ConfirmRequest,
     x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
 ) -> dict[str, Any]:
-    """Confirm or cancel a pending capture from the Chrome extension."""
-    _verify_extension_token(x_extension_token)
+    _verify_owner_token(x_extension_token, x_owner_token)
     outcome = confirm_pending_question(
         state.get_repo(),
         question_id=body.question_id,
@@ -216,10 +328,243 @@ def api_confirm(
 @app.get("/api/opportunities")
 def api_opportunities(
     x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
 ) -> list[dict[str, Any]]:
-    """List tracked opportunities."""
-    _verify_extension_token(x_extension_token)
+    _verify_owner_token(x_extension_token, x_owner_token)
     return [o.model_dump(mode="json") for o in state.get_repo().list_opportunities()]
+
+
+@app.post("/api/opportunities/manual/preview")
+def api_manual_preview(
+    body: ManualOpportunityRequest,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _verify_owner_token(x_extension_token, x_owner_token)
+    dups = state.get_repo().find_duplicates(body.company, body.role, body.link)
+    return {
+        "item": body.model_dump(mode="json"),
+        "duplicate_count": len(dups),
+        "duplicates": [d.model_dump(mode="json") for d in dups],
+    }
+
+
+@app.post("/api/opportunities/manual")
+def api_manual_create(
+    body: ManualOpportunityRequest,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    opp = repo.create_opportunity(
+        OpportunityCreate(
+            type=body.type,
+            company=body.company,
+            role=body.role,
+            platform=body.platform,
+            link=body.link,
+            status=body.status,
+            round=body.round,
+            next_step=body.next_step,
+            due_at=body.due_at,
+        )
+    )
+    repo.add_update(
+        opp.id,
+        source="manual",
+        source_message_id=f"manual-{opp.id}",
+        summary=f"Manually added ({opp.status.value})",
+    )
+    repo.log_audit(
+        actor="dashboard",
+        action="manual_add",
+        input_summary=f"{opp.company} - {opp.role}",
+        decision="save",
+        reason="User added manually via dashboard",
+        result=f"saved #{opp.id}",
+    )
+    if state.on_saved:
+        state.on_saved(opp)
+    else:
+        schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+    return {"opportunity": opp.model_dump(mode="json")}
+
+
+@app.get("/api/opportunities/{opp_id}")
+def api_opportunity_detail(
+    opp_id: int,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    opp = repo.get_opportunity(opp_id)
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    updates = repo.list_updates(opp_id)
+    return {
+        "opportunity": opp.model_dump(mode="json"),
+        "updates": [u.model_dump(mode="json") for u in updates],
+    }
+
+
+@app.patch("/api/opportunities/{opp_id}")
+def api_opportunity_update(
+    opp_id: int,
+    body: OpportunityPatchRequest,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    fields = {k: v for k, v in body.model_dump().items() if v is not None}
+    if "type" in fields and isinstance(fields["type"], OpportunityType):
+        fields["type"] = fields["type"].value
+    opp = repo.update_opportunity(opp_id, **fields)
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    repo.add_update(
+        opp.id,
+        source="dashboard",
+        source_message_id=f"edit-{opp.id}-{opp.updated_at}",
+        summary=f"Edited via dashboard (status: {opp.status.value})",
+    )
+    repo.log_audit(
+        actor="dashboard",
+        action="edit_opportunity",
+        input_summary=f"#{opp.id} {opp.company}",
+        decision="save",
+        reason="User edited opportunity",
+        result=opp.status.value,
+    )
+    if state.on_saved:
+        state.on_saved(opp)
+    else:
+        schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+    return {"opportunity": opp.model_dump(mode="json")}
+
+
+@app.delete("/api/opportunities/{opp_id}")
+def api_opportunity_delete(
+    opp_id: int,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, bool]:
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    opp = repo.get_opportunity(opp_id)
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    deleted = repo.delete_opportunity(opp_id)
+    repo.log_audit(
+        actor="dashboard",
+        action="delete_opportunity",
+        input_summary=f"#{opp_id} {opp.company}",
+        decision="save",
+        reason="User confirmed delete",
+        result="deleted" if deleted else "not_found",
+    )
+    return {"deleted": deleted}
+
+
+@app.post("/api/csv/preview")
+def api_csv_preview(
+    body: CsvPreviewRequest,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    reader = csv.DictReader(io.StringIO(body.csv_text.strip()))
+    preview_rows: list[dict[str, Any]] = []
+    dup_count = 0
+    valid_statuses = {s.value for s in OpportunityStatus}
+
+    for raw in reader:
+        norm = {str(k or "").strip().lower(): str(v or "").strip() for k, v in raw.items()}
+        company = norm.get("company", "")
+        if not company:
+            continue
+        role = norm.get("role", "")
+        link = norm.get("link", "")
+        otype = norm.get("type", "job").lower()
+        if otype not in {"job", "hackathon"}:
+            otype = "job"
+        status = norm.get("status", "Applied")
+        if status not in valid_statuses:
+            status = "Applied"
+        dups = repo.find_duplicates(company, role, link)
+        is_dup = len(dups) > 0
+        if is_dup:
+            dup_count += 1
+        preview_rows.append(
+            {
+                "type": otype,
+                "company": company,
+                "role": role,
+                "platform": norm.get("platform", ""),
+                "status": status,
+                "round": norm.get("round", ""),
+                "next_step": norm.get("next_step", ""),
+                "due_at": norm.get("due_at", ""),
+                "link": link,
+                "is_duplicate": is_dup,
+            }
+        )
+    return {"rows": preview_rows, "duplicate_count": dup_count}
+
+
+@app.post("/api/csv/import")
+def api_csv_import(
+    body: CsvImportRequest,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, int]:
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    imported = 0
+    skipped = 0
+    for row in body.rows:
+        company = str(row.get("company", "")).strip()
+        role = str(row.get("role", "")).strip()
+        link = str(row.get("link", "")).strip()
+        if not company:
+            skipped += 1
+            continue
+        if body.skip_duplicates and repo.find_duplicates(company, role, link):
+            skipped += 1
+            continue
+        opp = repo.create_opportunity(
+            OpportunityCreate(
+                type=OpportunityType(row.get("type", "job")),
+                company=company,
+                role=role,
+                platform=str(row.get("platform", "")),
+                link=link,
+                status=OpportunityStatus(row.get("status", "Applied")),
+                round=str(row.get("round", "")),
+                next_step=str(row.get("next_step", "")),
+                due_at=str(row.get("due_at", "")),
+            )
+        )
+        repo.add_update(
+            opp.id,
+            source="csv",
+            source_message_id=f"csv-{opp.id}",
+            summary=f"Imported from CSV ({opp.status.value})",
+        )
+        schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+        imported += 1
+    repo.log_audit(
+        actor="dashboard",
+        action="csv_import",
+        input_summary=f"imported={imported}, skipped={skipped}",
+        decision="save",
+        reason="User confirmed CSV import",
+        result="imported",
+    )
+    return {"imported": imported, "skipped": skipped}
 
 
 if __name__ == "__main__":

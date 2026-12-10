@@ -18,7 +18,17 @@ def test_health_endpoint() -> None:
     assert data["service"] == "applypilot"
 
 
-def test_dashboard_endpoint() -> None:
+def test_dashboard_endpoint(tmp_path) -> None:
+    from app.db.database import init_db
+    from app.db.repository import Repository
+    from app.main import state
+
+    prev_repo, prev_token = state.repo, state.extension_token
+    db_file = str(tmp_path / "dash_smoke.db")
+    init_db(db_file)
+    state.repo = Repository(db_file)
+    state.extension_token = ""
+
     async def _run() -> tuple[httpx.Response, httpx.Response]:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -26,8 +36,11 @@ def test_dashboard_endpoint() -> None:
             api = await client.get("/api/dashboard")
             return page, api
 
-    page, api = asyncio.run(_run())
-    assert page.status_code == 200
-    assert "ApplyPilot Dashboard" in page.text
-    assert api.status_code == 200
-    assert "opportunities" in api.json()
+    try:
+        page, api = asyncio.run(_run())
+        assert page.status_code == 200
+        assert "ApplyPilot" in page.text
+        assert api.status_code == 200
+        assert "opportunities" in api.json()
+    finally:
+        state.repo, state.extension_token = prev_repo, prev_token

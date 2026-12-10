@@ -39,6 +39,12 @@ class StubLLM:
 def test_extension_track_button_flow_and_token_auth(tmp_path) -> None:
     db_file = str(tmp_path / "ext.db")
     init_db(db_file)
+    prev_repo, prev_llm, prev_token, prev_cb = (
+        state.repo,
+        state.llm_client,
+        state.extension_token,
+        state.on_saved,
+    )
     state.repo = Repository(db_file)
     state.llm_client = StubLLM()
     state.extension_token = "super-secret-token"
@@ -77,4 +83,12 @@ def test_extension_track_button_flow_and_token_auth(tmp_path) -> None:
             assert conf.json()["status"] == "saved"
             assert conf.json()["opportunity"]["company"] == "NaukriTestCo"
 
-    asyncio.run(_run())
+    try:
+        asyncio.run(_run())
+    finally:
+        state.repo, state.llm_client, state.extension_token, state.on_saved = (
+            prev_repo,
+            prev_llm,
+            prev_token,
+            prev_cb,
+        )
