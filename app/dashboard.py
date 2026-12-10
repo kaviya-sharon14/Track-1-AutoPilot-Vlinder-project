@@ -335,11 +335,11 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
     <section>
       <div class="tabs">
-        <button class="tab-btn active" data-tab="upcoming">Upcoming</button>
+        <button class="tab-btn" data-tab="upcoming">Upcoming</button>
         <button class="tab-btn" data-tab="applied">Applied</button>
         <button class="tab-btn" data-tab="completed">Completed</button>
         <button class="tab-btn" data-tab="closed">Closed</button>
-        <button class="tab-btn" data-tab="all">All</button>
+        <button class="tab-btn active" data-tab="all">All</button>
       </div>
 
       <div class="filters">
@@ -509,7 +509,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <script>
     const TOKEN_KEY = "applypilot_owner_token";
     let dashboardData = null;
-    let activeTab = "upcoming";
+    let activeTab = "all";
     let activeCard = "";
     let currentDetailId = null;
     let manualPayload = null;
