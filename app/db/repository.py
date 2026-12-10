@@ -32,15 +32,16 @@ class Repository:
             cur = conn.execute(
                 """
                 INSERT INTO opportunities (
-                    type, company, role, platform, link, status,
+                    type, company, role, location, platform, link, status,
                     round, next_step, due_at, calendar_event_id, is_demo,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     data.type.value,
                     data.company.strip(),
                     data.role.strip(),
+                    data.location.strip(),
                     data.platform.strip(),
                     data.link.strip(),
                     data.status.value,
@@ -74,7 +75,7 @@ class Repository:
 
     def update_opportunity(self, opp_id: int, **fields: str) -> Optional[Opportunity]:
         allowed = {
-            "type", "company", "role", "platform", "link",
+            "type", "company", "role", "location", "platform", "link",
             "status", "round", "next_step", "due_at", "calendar_event_id",
         }
         updates = {k: v for k, v in fields.items() if k in allowed and v is not None}

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS opportunities (
     type TEXT NOT NULL CHECK (type IN ('job', 'hackathon')),
     company TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
     platform TEXT NOT NULL DEFAULT '',
     link TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL CHECK (status IN (
@@ -94,10 +95,12 @@ def init_db(db_path: str) -> None:
 
 
 def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
-    """Ensure existing databases have is_demo column and 'Completed' status in CHECK."""
+    """Ensure existing databases have is_demo, location, and 'Completed' status in CHECK."""
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(opportunities)").fetchall()}
     if "is_demo" not in cols:
         conn.execute("ALTER TABLE opportunities ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0")
+    if "location" not in cols:
+        conn.execute("ALTER TABLE opportunities ADD COLUMN location TEXT NOT NULL DEFAULT ''")
     row = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='opportunities'"
     ).fetchone()
@@ -110,6 +113,7 @@ def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
                 type TEXT NOT NULL CHECK (type IN ('job', 'hackathon')),
                 company TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT '',
+                location TEXT NOT NULL DEFAULT '',
                 platform TEXT NOT NULL DEFAULT '',
                 link TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL CHECK (status IN (
@@ -125,11 +129,11 @@ def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
                 updated_at TEXT NOT NULL
             );
             INSERT INTO opportunities_new (
-                id, type, company, role, platform, link, status,
+                id, type, company, role, location, platform, link, status,
                 round, next_step, due_at, calendar_event_id, is_demo, created_at, updated_at
             )
             SELECT
-                id, type, company, role, platform, link, status,
+                id, type, company, role, location, platform, link, status,
                 round, next_step, due_at, calendar_event_id, is_demo, created_at, updated_at
             FROM opportunities;
             DROP TABLE opportunities;

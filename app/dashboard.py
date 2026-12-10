@@ -373,17 +373,18 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
             <tr>
               <th>Company</th>
               <th>Role</th>
+              <th>Location</th>
               <th>Type</th>
               <th>Platform</th>
               <th>Applied date</th>
               <th>Status</th>
-              <th>Next step</th>
+              <th>Next step / Round</th>
               <th>Due date</th>
               <th>Link</th>
             </tr>
           </thead>
           <tbody id="opps-tbody">
-            <tr><td colspan="9" class="empty">Loading applications...</td></tr>
+            <tr><td colspan="10" class="empty">Loading applications...</td></tr>
           </tbody>
         </table>
       </div>
@@ -401,6 +402,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       <div class="form-grid">
         <div class="form-field"><label>Company</label><input id="ed-company" /></div>
         <div class="form-field"><label>Role</label><input id="ed-role" /></div>
+        <div class="form-field"><label>Location</label><input id="ed-location" /></div>
         <div class="form-field">
           <label>Type</label>
           <select id="ed-type"><option value="job">Job</option><option value="hackathon">Hackathon</option></select>
@@ -452,6 +454,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       <div class="form-grid">
         <div class="form-field"><label>Company / Event *</label><input id="add-company" /></div>
         <div class="form-field"><label>Role / Track</label><input id="add-role" /></div>
+        <div class="form-field"><label>Location</label><input id="add-location" placeholder="Bengaluru, Remote..." /></div>
         <div class="form-field">
           <label>Type</label>
           <select id="add-type"><option value="job">Job</option><option value="hackathon">Hackathon</option></select>
@@ -718,7 +721,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         if (p && o.platform !== p) return false;
         if (st && o.status !== st) return false;
         if (q) {
-          const hay = `${o.company} ${o.role} ${o.platform} ${o.next_step} ${o.round}`.toLowerCase();
+          const hay = `${o.company} ${o.role} ${o.location} ${o.platform} ${o.next_step} ${o.round}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -726,21 +729,23 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
       const tbody = document.getElementById("opps-tbody");
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="empty">No applications match this tab or filter yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="empty">No applications match this tab or filter yet.</td></tr>';
         return;
       }
 
       tbody.innerHTML = list.map(o => {
         const href = safeUrl(o.link);
+        const step = [o.round, o.next_step].filter(Boolean).join(" — ");
         return `
           <tr class="data-row" onclick="openDetail(${o.id})">
             <td><strong>${esc(o.company)}</strong>${o.is_demo ? ' <span class="status-pill st-No-Response">DEMO</span>' : ""}</td>
             <td>${esc(o.role || "-")}</td>
+            <td>${esc(o.location || "-")}</td>
             <td>${esc(o.type === "hackathon" ? "Hackathon" : "Job")}</td>
             <td>${esc(o.platform || "-")}</td>
             <td>${fmtDate(o.created_at)}</td>
             <td><span class="status-pill ${statusClass(o.status)}">${esc(o.status)}</span></td>
-            <td>${esc(o.next_step || "-")}</td>
+            <td>${esc(step || "-")}</td>
             <td>${fmtDate(o.due_at)}</td>
             <td onclick="event.stopPropagation()">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">Open</a>` : "-"}</td>
           </tr>
@@ -769,6 +774,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       document.getElementById("detail-title").textContent = `${o.company} (${o.role || o.type})`;
       document.getElementById("ed-company").value = o.company || "";
       document.getElementById("ed-role").value = o.role || "";
+      document.getElementById("ed-location").value = o.location || "";
       document.getElementById("ed-type").value = o.type || "job";
       document.getElementById("ed-platform").value = o.platform || "";
       document.getElementById("ed-status").value = o.status || "Applied";
@@ -795,6 +801,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       const body = {
         company: document.getElementById("ed-company").value.trim(),
         role: document.getElementById("ed-role").value.trim(),
+        location: document.getElementById("ed-location").value.trim(),
         type: document.getElementById("ed-type").value,
         platform: document.getElementById("ed-platform").value.trim(),
         status: document.getElementById("ed-status").value,
@@ -887,6 +894,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       manualPayload = {
         company,
         role: document.getElementById("add-role").value.trim(),
+        location: document.getElementById("add-location").value.trim(),
         type: document.getElementById("add-type").value,
         platform: document.getElementById("add-platform").value.trim(),
         status: document.getElementById("add-status").value,
@@ -916,7 +924,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       });
       if (!res.ok) { showBanner("add-msg", "Failed to save.", "error"); return; }
       closeModal("add-modal");
-      ["add-company", "add-role", "add-platform", "add-due", "add-next", "add-link"].forEach(id => {
+      ["add-company", "add-role", "add-location", "add-platform", "add-due", "add-next", "add-link"].forEach(id => {
         document.getElementById(id).value = "";
       });
       await loadDashboard();

@@ -48,6 +48,7 @@ class ManualOpportunityRequest(BaseModel):
     type: OpportunityType = OpportunityType.JOB
     company: str
     role: str = ""
+    location: str = ""
     platform: str = ""
     link: str = ""
     status: OpportunityStatus = OpportunityStatus.APPLIED
@@ -60,6 +61,7 @@ class OpportunityPatchRequest(BaseModel):
     type: Optional[OpportunityType] = None
     company: Optional[str] = None
     role: Optional[str] = None
+    location: Optional[str] = None
     platform: Optional[str] = None
     link: Optional[str] = None
     status: Optional[OpportunityStatus] = None
@@ -393,6 +395,7 @@ def api_manual_create(
             type=body.type,
             company=body.company,
             role=body.role,
+            location=body.location,
             platform=body.platform,
             link=body.link,
             status=body.status,
@@ -534,6 +537,7 @@ def api_csv_preview(
                 "type": otype,
                 "company": company,
                 "role": role,
+                "location": norm.get("location", ""),
                 "platform": norm.get("platform", ""),
                 "status": status,
                 "round": norm.get("round", ""),
@@ -571,6 +575,7 @@ def api_csv_import(
                 type=OpportunityType(row.get("type", "job")),
                 company=company,
                 role=role,
+                location=str(row.get("location", "")),
                 platform=str(row.get("platform", "")),
                 link=link,
                 status=OpportunityStatus(row.get("status", "Applied")),

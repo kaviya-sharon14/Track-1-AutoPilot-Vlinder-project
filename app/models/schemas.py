@@ -28,6 +28,7 @@ class ExtractedOpportunity(BaseModel):
     type: OpportunityType = OpportunityType.JOB
     company: str = Field(default="", description="Company or hackathon/event name")
     role: str = Field(default="", description="Job role or hackathon track/title")
+    location: str = Field(default="", description="Job or event location (city, Remote, Hybrid)")
     platform: str = Field(default="", description="Source platform (LinkedIn, Naukri, Unstop, etc.)")
     link: str = Field(default="", description="Application or event URL")
     status: OpportunityStatus = OpportunityStatus.APPLIED
@@ -43,6 +44,7 @@ class OpportunityCreate(BaseModel):
     type: OpportunityType = OpportunityType.JOB
     company: str
     role: str = ""
+    location: str = ""
     platform: str = ""
     link: str = ""
     status: OpportunityStatus = OpportunityStatus.APPLIED
