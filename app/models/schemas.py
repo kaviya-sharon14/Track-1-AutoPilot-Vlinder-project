@@ -1,7 +1,7 @@
 """Pydantic models and enums for ApplyPilot."""
 
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -22,19 +22,37 @@ class OpportunityStatus(str, Enum):
     NO_RESPONSE = "No Response"
 
 
+class RoundItem(BaseModel):
+    name: str = ""
+    start_at: str = ""
+    end_at: str = ""
+    submission_needed: bool = False
+    status: Literal["Done", "Current", "Upcoming"] = "Upcoming"
+
+
+class OpportunityRound(RoundItem):
+    id: int
+    opportunity_id: int
+
+
 class ExtractedOpportunity(BaseModel):
     """Strict JSON schema returned by the LLM extractor."""
 
     type: OpportunityType = OpportunityType.JOB
     company: str = Field(default="", description="Company or hackathon/event name")
     role: str = Field(default="", description="Job role or hackathon track/title")
-    location: str = Field(default="", description="Job or event location (city, Remote, Hybrid)")
+    location: str = Field(default="", description="Job or event location (city, etc.)")
+    work_mode: str = Field(default="", description="Online, Onsite, Hybrid, or empty")
     platform: str = Field(default="", description="Source platform (LinkedIn, Naukri, Unstop, etc.)")
     link: str = Field(default="", description="Application or event URL")
     status: OpportunityStatus = OpportunityStatus.APPLIED
     round: str = Field(default="", description="Current round name or number")
     next_step: str = Field(default="", description="Next required action")
-    due_at: str = Field(default="", description="ISO-8601 date/time if explicitly stated, else empty")
+    due_at: str = Field(default="", description="Next deadline ISO-8601 string or empty")
+    registration_deadline: str = Field(default="", description="Hackathon registration deadline ISO or empty")
+    start_date: str = Field(default="", description="Hackathon start date ISO or empty")
+    end_date: str = Field(default="", description="Hackathon end date ISO or empty")
+    rounds: list[RoundItem] = Field(default_factory=list)
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     summary: str = Field(default="", description="Short summary of the update or posting")
     is_relevant: bool = Field(default=True, description="False if spam or unrelated")
@@ -45,12 +63,16 @@ class OpportunityCreate(BaseModel):
     company: str
     role: str = ""
     location: str = ""
+    work_mode: str = ""
     platform: str = ""
     link: str = ""
     status: OpportunityStatus = OpportunityStatus.APPLIED
     round: str = ""
     next_step: str = ""
     due_at: str = ""
+    registration_deadline: str = ""
+    start_date: str = ""
+    end_date: str = ""
     calendar_event_id: str = ""
     is_demo: bool = False
 

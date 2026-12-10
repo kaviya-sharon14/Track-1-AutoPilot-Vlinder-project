@@ -7,9 +7,11 @@ from app.models.schemas import (
     AuditLogEntry,
     Opportunity,
     OpportunityCreate,
+    OpportunityRound,
     OpportunityStatus,
     PendingQuestion,
     Reminder,
+    RoundItem,
     UpdateRecord,
 )
 
@@ -32,22 +34,26 @@ class Repository:
             cur = conn.execute(
                 """
                 INSERT INTO opportunities (
-                    type, company, role, location, platform, link, status,
-                    round, next_step, due_at, calendar_event_id, is_demo,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    type, company, role, location, work_mode, platform, link, status,
+                    round, next_step, due_at, registration_deadline, start_date, end_date,
+                    calendar_event_id, is_demo, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     data.type.value,
                     data.company.strip(),
                     data.role.strip(),
                     data.location.strip(),
+                    data.work_mode.strip(),
                     data.platform.strip(),
                     data.link.strip(),
                     data.status.value,
                     data.round.strip(),
                     data.next_step.strip(),
                     data.due_at.strip(),
+                    data.registration_deadline.strip(),
+                    data.start_date.strip(),
+                    data.end_date.strip(),
                     data.calendar_event_id.strip(),
                     1 if data.is_demo else 0,
                     now,
@@ -75,8 +81,9 @@ class Repository:
 
     def update_opportunity(self, opp_id: int, **fields: str) -> Optional[Opportunity]:
         allowed = {
-            "type", "company", "role", "location", "platform", "link",
-            "status", "round", "next_step", "due_at", "calendar_event_id",
+            "type", "company", "role", "location", "work_mode", "platform", "link",
+            "status", "round", "next_step", "due_at",
+            "registration_deadline", "start_date", "end_date", "calendar_event_id",
         }
         updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if not updates:
@@ -110,6 +117,82 @@ class Repository:
                 (opportunity_id,),
             ).fetchall()
             return [UpdateRecord(**dict(r)) for r in rows]
+
+    def replace_rounds(self, opportunity_id: int, rounds: list[RoundItem]) -> list[OpportunityRound]:
+        """Replace rounds timeline for an opportunity when non-empty rounds are provided."""
+        now = utc_now_iso()
+        with get_connection(self.db_path) as conn:
+            conn.execute("DELETE FROM opportunity_rounds WHERE opportunity_id = ?", (opportunity_id,))
+            for r in rounds:
+                conn.execute(
+                    """
+                    INSERT INTO opportunity_rounds (
+                        opportunity_id, name, start_at, end_at, submission_needed, status, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        opportunity_id,
+                        r.name.strip(),
+                        r.start_at.strip(),
+                        r.end_at.strip(),
+                        1 if r.submission_needed else 0,
+                        r.status,
+                        now,
+                    ),
+                )
+            rows = conn.execute(
+                "SELECT * FROM opportunity_rounds WHERE opportunity_id = ? ORDER BY id ASC",
+                (opportunity_id,),
+            ).fetchall()
+            return [
+                OpportunityRound(
+                    id=row["id"],
+                    opportunity_id=row["opportunity_id"],
+                    name=row["name"],
+                    start_at=row["start_at"],
+                    end_at=row["end_at"],
+                    submission_needed=bool(row["submission_needed"]),
+                    status=row["status"],
+                )
+                for row in rows
+            ]
+
+    def list_rounds(self, opportunity_id: int) -> list[OpportunityRound]:
+        with get_connection(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT * FROM opportunity_rounds WHERE opportunity_id = ? ORDER BY id ASC",
+                (opportunity_id,),
+            ).fetchall()
+            return [
+                OpportunityRound(
+                    id=row["id"],
+                    opportunity_id=row["opportunity_id"],
+                    name=row["name"],
+                    start_at=row["start_at"],
+                    end_at=row["end_at"],
+                    submission_needed=bool(row["submission_needed"]),
+                    status=row["status"],
+                )
+                for row in rows
+            ]
+
+    def list_all_rounds(self) -> list[OpportunityRound]:
+        with get_connection(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT * FROM opportunity_rounds ORDER BY opportunity_id ASC, id ASC"
+            ).fetchall()
+            return [
+                OpportunityRound(
+                    id=row["id"],
+                    opportunity_id=row["opportunity_id"],
+                    name=row["name"],
+                    start_at=row["start_at"],
+                    end_at=row["end_at"],
+                    submission_needed=bool(row["submission_needed"]),
+                    status=row["status"],
+                )
+                for row in rows
+            ]
 
     def find_duplicates(
         self, company: str, role: str = "", link: str = ""

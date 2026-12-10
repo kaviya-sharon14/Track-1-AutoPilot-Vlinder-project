@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS opportunities (
     company TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT '',
     location TEXT NOT NULL DEFAULT '',
+    work_mode TEXT NOT NULL DEFAULT '',
     platform TEXT NOT NULL DEFAULT '',
     link TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL CHECK (status IN (
@@ -22,10 +23,25 @@ CREATE TABLE IF NOT EXISTS opportunities (
     round TEXT NOT NULL DEFAULT '',
     next_step TEXT NOT NULL DEFAULT '',
     due_at TEXT NOT NULL DEFAULT '',
+    registration_deadline TEXT NOT NULL DEFAULT '',
+    start_date TEXT NOT NULL DEFAULT '',
+    end_date TEXT NOT NULL DEFAULT '',
     calendar_event_id TEXT NOT NULL DEFAULT '',
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS opportunity_rounds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    opportunity_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    start_at TEXT NOT NULL DEFAULT '',
+    end_at TEXT NOT NULL DEFAULT '',
+    submission_needed INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL CHECK (status IN ('Done', 'Current', 'Upcoming')) DEFAULT 'Upcoming',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (opportunity_id) REFERENCES opportunities(id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_opportunities_company_role
@@ -95,12 +111,18 @@ def init_db(db_path: str) -> None:
 
 
 def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
-    """Ensure existing databases have is_demo, location, and 'Completed' status in CHECK."""
+    """Ensure existing databases have new columns and 'Completed' status in CHECK."""
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(opportunities)").fetchall()}
-    if "is_demo" not in cols:
-        conn.execute("ALTER TABLE opportunities ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0")
-    if "location" not in cols:
-        conn.execute("ALTER TABLE opportunities ADD COLUMN location TEXT NOT NULL DEFAULT ''")
+    for col_name, col_def in [
+        ("is_demo", "INTEGER NOT NULL DEFAULT 0"),
+        ("location", "TEXT NOT NULL DEFAULT ''"),
+        ("work_mode", "TEXT NOT NULL DEFAULT ''"),
+        ("registration_deadline", "TEXT NOT NULL DEFAULT ''"),
+        ("start_date", "TEXT NOT NULL DEFAULT ''"),
+        ("end_date", "TEXT NOT NULL DEFAULT ''"),
+    ]:
+        if col_name not in cols:
+            conn.execute(f"ALTER TABLE opportunities ADD COLUMN {col_name} {col_def}")
     row = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='opportunities'"
     ).fetchone()
@@ -114,6 +136,7 @@ def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
                 company TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT '',
                 location TEXT NOT NULL DEFAULT '',
+                work_mode TEXT NOT NULL DEFAULT '',
                 platform TEXT NOT NULL DEFAULT '',
                 link TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL CHECK (status IN (
@@ -123,18 +146,23 @@ def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
                 round TEXT NOT NULL DEFAULT '',
                 next_step TEXT NOT NULL DEFAULT '',
                 due_at TEXT NOT NULL DEFAULT '',
+                registration_deadline TEXT NOT NULL DEFAULT '',
+                start_date TEXT NOT NULL DEFAULT '',
+                end_date TEXT NOT NULL DEFAULT '',
                 calendar_event_id TEXT NOT NULL DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
             INSERT INTO opportunities_new (
-                id, type, company, role, location, platform, link, status,
-                round, next_step, due_at, calendar_event_id, is_demo, created_at, updated_at
+                id, type, company, role, location, work_mode, platform, link, status,
+                round, next_step, due_at, registration_deadline, start_date, end_date,
+                calendar_event_id, is_demo, created_at, updated_at
             )
             SELECT
-                id, type, company, role, location, platform, link, status,
-                round, next_step, due_at, calendar_event_id, is_demo, created_at, updated_at
+                id, type, company, role, location, work_mode, platform, link, status,
+                round, next_step, due_at, registration_deadline, start_date, end_date,
+                calendar_event_id, is_demo, created_at, updated_at
             FROM opportunities;
             DROP TABLE opportunities;
             ALTER TABLE opportunities_new RENAME TO opportunities;
