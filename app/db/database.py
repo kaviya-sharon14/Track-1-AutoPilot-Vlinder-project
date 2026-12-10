@@ -72,6 +72,12 @@ CREATE TABLE IF NOT EXISTS preferences (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS seen_messages (
+    source_message_id TEXT PRIMARY KEY,
+    outcome TEXT NOT NULL,
+    seen_at TEXT NOT NULL
+);
 """
 
 

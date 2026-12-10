@@ -132,10 +132,21 @@ class Repository:
     def has_update_message(self, source_message_id: str) -> bool:
         with get_connection(self.db_path) as conn:
             row = conn.execute(
-                "SELECT 1 FROM updates WHERE source_message_id = ?",
-                (source_message_id,),
+                """
+                SELECT 1 FROM updates WHERE source_message_id = ?
+                UNION
+                SELECT 1 FROM seen_messages WHERE source_message_id = ?
+                """,
+                (source_message_id, source_message_id),
             ).fetchone()
             return row is not None
+
+    def mark_message_seen(self, source_message_id: str, outcome: str) -> None:
+        with get_connection(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO seen_messages (source_message_id, outcome, seen_at) VALUES (?, ?, ?)",
+                (source_message_id, outcome, utc_now_iso()),
+            )
 
     def add_update(
         self, opportunity_id: int, source: str, source_message_id: str, summary: str
