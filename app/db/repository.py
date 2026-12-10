@@ -202,6 +202,14 @@ class Repository:
             ).fetchall()
             return [Reminder(**dict(r)) for r in rows]
 
+    def list_reminders(self, limit: int = 50) -> list[Reminder]:
+        with get_connection(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT * FROM reminders ORDER BY remind_at ASC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [Reminder(**dict(r)) for r in rows]
+
     def mark_reminder_sent(self, reminder_id: int) -> None:
         with get_connection(self.db_path) as conn:
             conn.execute(

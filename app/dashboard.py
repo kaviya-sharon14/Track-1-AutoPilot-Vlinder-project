@@ -37,7 +37,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     }
     h1 { margin: 0; font-size: 24px; }
     .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
-    .actions { display: flex; gap: 8px; align-items: center; }
+    .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     button, .btn {
       background: var(--accent);
       color: #fff;
@@ -68,6 +68,22 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     .stat-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
     section { margin-bottom: 22px; }
     h2 { font-size: 16px; margin: 0 0 10px; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    input, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
@@ -92,8 +108,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       font-weight: 600;
       background: #334155;
     }
-    .badge.auto { background: #14532d; color: #86efac; }
-    .badge.ask_user { background: #78350f; color: #fde68a; }
+    .badge.auto, .badge.sent { background: #14532d; color: #86efac; }
+    .badge.ask_user, .badge.pending { background: #78350f; color: #fde68a; }
     .badge.block { background: #7f1d1d; color: #fca5a5; }
     .pending-item {
       display: flex;
@@ -107,6 +123,16 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     pre { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; }
     a { color: #60a5fa; }
     .empty { color: var(--muted); font-size: 13px; padding: 12px; }
+    .alert-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #172554;
+      border: 1px solid #1d4ed8;
+      font-size: 13px;
+      white-space: pre-wrap;
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -114,9 +140,10 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <header>
       <div>
         <h1>ApplyPilot Dashboard <span id="demo-badge" class="badge" style="display:none">DEMO MODE</span></h1>
-        <div class="sub">Autopilot tracker for jobs &amp; hackathons — SQLite + Shield + Audit Log</div>
+        <div class="sub">Live pipeline view (auto-refreshes every 5s) — SQLite + Shield + Reminders + Audit Log</div>
       </div>
       <div class="actions">
+        <button id="check-rem-btn" class="secondary">Check Due Reminders</button>
         <button id="seed-btn" class="secondary">Seed Demo Data</button>
         <button id="refresh-btn">Refresh</button>
         <a class="btn secondary" href="/docs" target="_blank">API Docs</a>
@@ -125,10 +152,27 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
     <div class="grid">
       <div class="card"><div class="stat-label">Tracked Opportunities</div><div id="stat-total" class="stat-val">0</div></div>
-      <div class="card"><div class="stat-label">Active</div><div id="stat-active" class="stat-val">0</div></div>
+      <div class="card"><div class="stat-label">Active in Pipeline</div><div id="stat-active" class="stat-val">0</div></div>
       <div class="card"><div class="stat-label">Pending Confirmations</div><div id="stat-pending" class="stat-val">0</div></div>
-      <div class="card"><div class="stat-label">Audit Log Entries</div><div id="stat-audit" class="stat-val">0</div></div>
+      <div class="card"><div class="stat-label">Scheduled Reminders</div><div id="stat-reminders" class="stat-val">0</div></div>
     </div>
+
+    <section>
+      <h2>I Applied / Track Opportunity Now</h2>
+      <div class="card">
+        <div class="form-grid">
+          <input id="q-company" type="text" placeholder="Company / Event (e.g. Acme Corp)" />
+          <input id="q-role" type="text" placeholder="Role / Track (e.g. Backend Intern)" />
+          <input id="q-platform" type="text" placeholder="Platform (e.g. LinkedIn, Unstop)" />
+          <input id="q-due" type="datetime-local" title="Deadline / Interview Date & Time" />
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input id="q-link" type="text" placeholder="Job / Hackathon Link (optional)" style="flex:1;min-width:220px" />
+          <button id="track-now-btn">Track Now</button>
+        </div>
+        <div id="track-msg" class="alert-box"></div>
+      </div>
+    </section>
 
     <section>
       <h2>Pending Confirmations</h2>
@@ -157,6 +201,24 @@ DASHBOARD_HTML = """<!DOCTYPE html>
           <tr><td colspan="9" class="empty">Loading...</td></tr>
         </tbody>
       </table>
+    </section>
+
+    <section>
+      <h2>Scheduled Reminders (48h &amp; 3h Before Deadline)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Opportunity</th>
+            <th>Kind</th>
+            <th>Remind At</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="rem-body">
+          <tr><td colspan="4" class="empty">Loading...</td></tr>
+        </tbody>
+      </table>
+      <div id="rem-alert" class="alert-box"></div>
     </section>
 
     <section>
@@ -195,7 +257,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       const closed = new Set(["Rejected", "No Response", "Selected"]);
       document.getElementById("stat-active").textContent = data.opportunities.filter(o => !closed.has(o.status)).length;
       document.getElementById("stat-pending").textContent = data.pending_questions.length;
-      document.getElementById("stat-audit").textContent = data.audit_logs.length;
+      document.getElementById("stat-reminders").textContent = (data.reminders || []).length;
 
       const pendingEl = document.getElementById("pending-list");
       if (!data.pending_questions.length) {
@@ -214,7 +276,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
       const oppsBody = document.getElementById("opps-body");
       if (!data.opportunities.length) {
-        oppsBody.innerHTML = '<tr><td colspan="9" class="empty">No opportunities tracked yet. Click "Seed Demo Data" or use the Chrome extension / Telegram bot.</td></tr>';
+        oppsBody.innerHTML = '<tr><td colspan="9" class="empty">No opportunities tracked yet. Fill "I Applied / Track Opportunity Now" above or click "Seed Demo Data".</td></tr>';
       } else {
         oppsBody.innerHTML = data.opportunities.map(o => `
           <tr>
@@ -227,6 +289,21 @@ DASHBOARD_HTML = """<!DOCTYPE html>
             <td>${esc(o.round || "-")}</td>
             <td>${esc(o.due_at || "-")}</td>
             <td>${o.link ? `<a href="${esc(o.link)}" target="_blank">Open</a>` : "-"}</td>
+          </tr>
+        `).join("");
+      }
+
+      const remBody = document.getElementById("rem-body");
+      const rems = data.reminders || [];
+      if (!rems.length) {
+        remBody.innerHTML = '<tr><td colspan="4" class="empty">No reminders scheduled yet. Add an opportunity with a Due Date/Time to schedule 48h &amp; 3h reminders automatically.</td></tr>';
+      } else {
+        remBody.innerHTML = rems.map(r => `
+          <tr>
+            <td><strong>${esc(r.company)}</strong> ${r.role ? `(${esc(r.role)})` : ""}</td>
+            <td>${esc(r.kind)}</td>
+            <td>${esc(r.remind_at)}</td>
+            <td><span class="badge ${r.sent_at ? "sent" : "pending"}">${r.sent_at ? "Sent" : "Pending"}</span></td>
           </tr>
         `).join("");
       }
@@ -257,6 +334,56 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       await loadDashboard();
     }
 
+    document.getElementById("track-now-btn").addEventListener("click", async () => {
+      const company = document.getElementById("q-company").value.trim();
+      const role = document.getElementById("q-role").value.trim();
+      const platform = document.getElementById("q-platform").value.trim();
+      const dueRaw = document.getElementById("q-due").value.trim();
+      const link = document.getElementById("q-link").value.trim();
+
+      if (!company) {
+        alert("Please enter a Company or Event name.");
+        return;
+      }
+
+      const lines = [
+        `Company: ${company}`,
+        role ? `Role: ${role}` : "",
+        platform ? `Platform: ${platform}` : "",
+        dueRaw ? `Due: ${dueRaw}:00+05:30` : "",
+        link ? `Link: ${link}` : "",
+        "Applied"
+      ].filter(Boolean).join("\\n");
+
+      const res = await fetch("/api/capture", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: link, title: `${role} - ${company}`, text: lines })
+      });
+      const out = await res.json();
+      const box = document.getElementById("track-msg");
+      box.style.display = "block";
+      box.textContent = out.status === "pending_confirmation"
+        ? "Preview ready below under Pending Confirmations — click Confirm to save & schedule reminders!"
+        : out.message;
+
+      document.getElementById("q-company").value = "";
+      document.getElementById("q-role").value = "";
+      document.getElementById("q-link").value = "";
+      await loadDashboard();
+    });
+
+    document.getElementById("check-rem-btn").addEventListener("click", async () => {
+      const res = await fetch("/api/reminders/check", { method: "POST" });
+      const data = await res.json();
+      const box = document.getElementById("rem-alert");
+      box.style.display = "block";
+      box.textContent = data.dispatched
+        ? `Dispatched ${data.dispatched} due reminder(s):\\n\\n${data.alerts.join("\\n\\n")}`
+        : "No reminders are due right now.";
+      await loadDashboard();
+    });
+
     document.getElementById("refresh-btn").addEventListener("click", loadDashboard);
     document.getElementById("seed-btn").addEventListener("click", async () => {
       await fetch("/api/demo/seed", { method: "POST" });
@@ -264,6 +391,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     });
 
     loadDashboard();
+    setInterval(loadDashboard, 5000);
   </script>
 </body>
 </html>

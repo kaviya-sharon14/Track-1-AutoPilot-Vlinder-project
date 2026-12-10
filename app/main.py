@@ -18,7 +18,7 @@ from app.services.extractor import LLMClient
 from app.services.gmail_watcher import GmailWatcher, GoogleGmailClient
 from app.services.google_auth import GoogleAuthExpiredError, load_google_credentials
 from app.services.pipeline import confirm_pending_question, process_capture
-from app.services.reminders import schedule_deadline_reminders
+from app.services.reminders import dispatch_due_reminders, schedule_deadline_reminders
 from app.services.sheets_sync import GoogleSheetsClient, SheetsSyncService
 
 
@@ -120,14 +120,36 @@ def dashboard_page() -> str:
 
 @app.get("/api/dashboard")
 def api_dashboard() -> dict[str, Any]:
-    """Return opportunities, pending questions, and audit logs for the dashboard."""
+    """Return opportunities, pending questions, reminders, and audit logs for the dashboard."""
     repo = state.get_repo()
+    opps = repo.list_opportunities()
+    opp_map = {o.id: o for o in opps}
+    reminders = []
+    for r in repo.list_reminders(limit=50):
+        o = opp_map.get(r.opportunity_id)
+        reminders.append(
+            {
+                **r.model_dump(mode="json"),
+                "company": o.company if o else f"#{r.opportunity_id}",
+                "role": o.role if o else "",
+            }
+        )
     return {
         "demo_mode": settings.demo_mode,
-        "opportunities": [o.model_dump(mode="json") for o in repo.list_opportunities()],
+        "opportunities": [o.model_dump(mode="json") for o in opps],
         "pending_questions": [q.model_dump(mode="json") for q in repo.get_open_pending_questions()],
+        "reminders": reminders,
         "audit_logs": [a.model_dump(mode="json") for a in repo.list_audit_logs(limit=25)],
     }
+
+
+@app.post("/api/reminders/check")
+def api_check_reminders() -> dict[str, Any]:
+    """Dispatch any due reminders now and return the alert messages."""
+    repo = state.get_repo()
+    alerts: list[str] = []
+    count = dispatch_due_reminders(repo, alerts.append, demo_mode=settings.demo_mode)
+    return {"dispatched": count, "alerts": alerts}
 
 
 @app.post("/api/demo/seed")

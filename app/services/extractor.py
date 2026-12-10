@@ -99,6 +99,80 @@ class GeminiVisionClient:
         return "".join(p.get("text", "") for p in text_parts).strip()
 
 
+class LocalFallbackClient:
+    """Deterministic local extractor used when GEMINI_API_KEY is not configured."""
+
+    def generate_json(
+        self,
+        prompt: str,
+        image_bytes: Optional[bytes] = None,
+        mime_type: str = "image/png",
+    ) -> str:
+        text = prompt.strip()
+        lower = text.lower()
+
+        url_match = re.search(r"https?://\S+", text)
+        link = url_match.group(0).rstrip(".,)") if url_match else ""
+
+        platform = ""
+        for p in ("LinkedIn", "Naukri", "Indeed", "Internshala", "Unstop", "Devfolio"):
+            if p.lower() in lower:
+                platform = p
+                break
+
+        opp_type = "hackathon" if any(w in lower for w in ("hackathon", "devfolio", "unstop", "track")) else "job"
+        status = "Registered" if opp_type == "hackathon" and "register" in lower else "Applied"
+        if "shortlist" in lower:
+            status = "Shortlisted"
+        elif "round" in lower or "interview" in lower:
+            status = "Round Scheduled"
+        elif "reject" in lower:
+            status = "Rejected"
+        elif "select" in lower:
+            status = "Selected"
+
+        due_match = re.search(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:[+-]\d{2}:\d{2}|Z)?)?", text)
+        due_at = due_match.group(0).replace(" ", "T") if due_match else ""
+
+        company = ""
+        role = ""
+        for line in text.splitlines():
+            if line.lower().startswith("company:"):
+                company = line.split(":", 1)[1].strip()
+            elif line.lower().startswith("role:"):
+                role = line.split(":", 1)[1].strip()
+            elif line.lower().startswith("title:") and not company:
+                title = line.split(":", 1)[1].strip()
+                parts = re.split(r"\s+[-|@]\s+", title, maxsplit=1)
+                role = parts[0].strip()
+                if len(parts) > 1:
+                    company = parts[1].strip()
+
+        if not company:
+            m = re.search(r"(?:at|to|for)\s+([A-Z][A-Za-z0-9 &._-]{1,35})", text)
+            if m:
+                company = m.group(1).strip(" .,")
+        if not company:
+            company = "Tracked Opportunity"
+
+        return json.dumps(
+            {
+                "type": opp_type,
+                "company": company,
+                "role": role,
+                "platform": platform,
+                "link": link,
+                "status": status,
+                "round": "",
+                "next_step": "",
+                "due_at": due_at,
+                "confidence": 0.85,
+                "summary": text[:100],
+                "is_relevant": True,
+            }
+        )
+
+
 @dataclass
 class ExtractionResult:
     opportunity: Optional[ExtractedOpportunity]
@@ -125,7 +199,7 @@ def extract_opportunity(
     Extract structured opportunity JSON from text and/or image.
     Retries once on invalid JSON/schema output; if still invalid, flags needs_user_question=True.
     """
-    llm = client or GeminiVisionClient()
+    llm = client or (GeminiVisionClient() if settings.gemini_api_key else LocalFallbackClient())
     last_error = ""
 
     for attempt in range(1, 3):
