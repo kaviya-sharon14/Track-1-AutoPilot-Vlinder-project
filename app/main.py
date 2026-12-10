@@ -49,12 +49,16 @@ class ManualOpportunityRequest(BaseModel):
     company: str
     role: str = ""
     location: str = ""
+    work_mode: str = ""
     platform: str = ""
     link: str = ""
     status: OpportunityStatus = OpportunityStatus.APPLIED
     round: str = ""
     next_step: str = ""
     due_at: str = ""
+    registration_deadline: str = ""
+    start_date: str = ""
+    end_date: str = ""
 
 
 class OpportunityPatchRequest(BaseModel):
@@ -62,12 +66,16 @@ class OpportunityPatchRequest(BaseModel):
     company: Optional[str] = None
     role: Optional[str] = None
     location: Optional[str] = None
+    work_mode: Optional[str] = None
     platform: Optional[str] = None
     link: Optional[str] = None
     status: Optional[OpportunityStatus] = None
     round: Optional[str] = None
     next_step: Optional[str] = None
     due_at: Optional[str] = None
+    registration_deadline: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
 
 
 class CsvPreviewRequest(BaseModel):
@@ -339,6 +347,40 @@ def api_capture(
     }
 
 
+class MessageCaptureRequest(BaseModel):
+    message: str
+
+
+@app.post("/api/capture/message")
+def api_capture_message(
+    body: MessageCaptureRequest,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    """Capture a pasted WhatsApp, SMS, or email message directly from the dashboard."""
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+
+    def _on_saved(opp: Opportunity) -> None:
+        if state.on_saved:
+            state.on_saved(opp)
+        else:
+            schedule_deadline_reminders(repo, opp, rounds=repo.list_rounds(opp.id), demo_mode=settings.demo_mode)
+
+    outcome = process_extension_capture(
+        repo,
+        text=body.message,
+        llm_client=state.llm_client,
+        on_saved=_on_saved,
+    )
+    return {
+        "status": outcome.status,
+        "message": outcome.message,
+        "question_id": outcome.question_id,
+        "opportunity": outcome.opportunity.model_dump(mode="json") if outcome.opportunity else None,
+    }
+
+
 @app.post("/api/confirm")
 def api_confirm(
     body: ConfirmRequest,
@@ -397,12 +439,16 @@ def api_manual_create(
             company=body.company,
             role=body.role,
             location=body.location,
+            work_mode=body.work_mode,
             platform=body.platform,
             link=body.link,
             status=body.status,
             round=body.round,
             next_step=body.next_step,
             due_at=body.due_at,
+            registration_deadline=body.registration_deadline,
+            start_date=body.start_date,
+            end_date=body.end_date,
         )
     )
     repo.add_update(
@@ -422,7 +468,7 @@ def api_manual_create(
     if state.on_saved:
         state.on_saved(opp)
     else:
-        schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+        schedule_deadline_reminders(repo, opp, rounds=repo.list_rounds(opp.id), demo_mode=settings.demo_mode)
     return {"opportunity": opp.model_dump(mode="json")}
 
 
@@ -438,9 +484,11 @@ def api_opportunity_detail(
     if not opp:
         raise HTTPException(status_code=404, detail="Opportunity not found")
     updates = repo.list_updates(opp_id)
+    rounds = repo.list_rounds(opp_id)
     return {
         "opportunity": opp.model_dump(mode="json"),
         "updates": [u.model_dump(mode="json") for u in updates],
+        "rounds": [r.model_dump(mode="json") for r in rounds],
     }
 
 
@@ -476,7 +524,7 @@ def api_opportunity_update(
     if state.on_saved:
         state.on_saved(opp)
     else:
-        schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+        schedule_deadline_reminders(repo, opp, rounds=repo.list_rounds(opp.id), demo_mode=settings.demo_mode)
     return {"opportunity": opp.model_dump(mode="json")}
 
 

@@ -1,4 +1,4 @@
-"""Plain HTML/CSS/JS web dashboard served by FastAPI on localhost."""
+"""Glanceable card-based web dashboard served by FastAPI on localhost."""
 
 DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="en">
@@ -18,8 +18,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       --green: #22c55e;
       --amber: #f59e0b;
       --red: #ef4444;
-      --purple: #a855f7;
-      --cyan: #06b6d4;
     }
     * { box-sizing: border-box; }
     body {
@@ -27,10 +25,11 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 20px;
-      line-height: 1.45;
+      padding: 22px;
+      line-height: 1.5;
+      font-size: 15px;
     }
-    .wrap { max-width: 1220px; margin: 0 auto; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
     header {
       display: flex;
       justify-content: space-between;
@@ -39,7 +38,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       flex-wrap: wrap;
       margin-bottom: 18px;
     }
-    h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .sub { color: var(--muted); font-size: 13px; margin-top: 3px; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     button, .btn {
@@ -47,7 +46,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       color: #fff;
       border: 1px solid transparent;
       border-radius: 8px;
-      padding: 8px 13px;
+      padding: 9px 14px;
       font-weight: 600;
       font-size: 13px;
       cursor: pointer;
@@ -56,11 +55,11 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       align-items: center;
       gap: 6px;
     }
-    button:hover { filter: brightness(1.08); }
+    button:hover, .btn:hover { filter: brightness(1.08); }
     button.secondary, .btn.secondary { background: var(--card-2); border-color: var(--border); color: var(--text); }
     button.ok { background: var(--green); color: #052e16; }
     button.danger { background: var(--red); color: #fff; }
-    button.sm { padding: 5px 10px; font-size: 12px; }
+    button.sm, .btn.sm { padding: 6px 11px; font-size: 12px; }
 
     .summary-grid {
       display: grid;
@@ -80,7 +79,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     .stat-card:hover { border-color: var(--accent); transform: translateY(-1px); }
     .stat-card.active { border-color: var(--accent); background: #172554; }
     .stat-label { font-size: 12px; color: var(--muted); }
-    .stat-val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--text); }
+    .stat-val { font-size: 26px; font-weight: 700; margin-top: 4px; color: var(--text); }
 
     .card {
       background: var(--card);
@@ -88,8 +87,8 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       border-radius: 10px;
       padding: 14px 16px;
     }
-    section { margin-bottom: 20px; }
-    h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+    section { margin-bottom: 22px; }
+    h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
 
     .action-grid {
       display: grid;
@@ -102,9 +101,9 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       border-radius: 10px;
       padding: 12px;
     }
-    .action-col h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .action-col h3 { margin: 0 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .action-item {
-      padding: 8px 10px;
+      padding: 9px 10px;
       border-radius: 8px;
       background: var(--card-2);
       margin-bottom: 8px;
@@ -124,7 +123,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       background: var(--card);
       border: 1px solid var(--border);
       color: var(--muted);
-      padding: 7px 14px;
+      padding: 8px 15px;
       border-radius: 8px;
       font-size: 13px;
       font-weight: 600;
@@ -136,47 +135,98 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       display: grid;
       grid-template-columns: 2fr 1fr 1fr 1fr auto;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
     input, select, textarea {
       width: 100%;
-      padding: 8px 10px;
+      padding: 9px 11px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--text);
       font-family: inherit;
-      font-size: 13px;
+      font-size: 14px;
     }
     textarea { min-height: 110px; resize: vertical; }
 
-    .table-wrap {
-      overflow-x: auto;
+    /* Glanceable application cards */
+    .opp-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .opp-card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-left: 4px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      transition: border-color 0.15s, transform 0.1s;
     }
-    table {
-      width: 100%;
-      border-collapse: collapse;
+    .opp-card:hover { border-color: var(--accent); }
+    .opp-card.urg-red { border-left-color: var(--red); }
+    .opp-card.urg-orange { border-left-color: var(--amber); }
+
+    .opp-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .opp-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .type-tag {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #1e293b;
+      color: #93c5fd;
+    }
+    .type-tag.hackathon { background: #3b0764; color: #e9d5ff; }
+    .opp-company { font-size: 18px; font-weight: 700; color: var(--text); }
+    .opp-meta {
+      font-size: 14px;
+      color: #cbd5e1;
+      margin-bottom: 10px;
+    }
+    .opp-next {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--card-2);
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .opp-next.urg-red { background: #450a0a; color: #fecaca; border: 1px solid #b91c1c; }
+    .opp-next.urg-orange { background: #451a03; color: #fde68a; border: 1px solid #d97706; }
+    .opp-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
       font-size: 13px;
-      min-width: 780px;
+      color: var(--muted);
     }
-    th, td {
-      text-align: left;
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
-    }
-    th { color: var(--muted); font-weight: 600; background: #0f172a; white-space: nowrap; }
-    tbody tr.data-row { cursor: pointer; }
-    tbody tr.data-row:hover { background: #1e293b; }
 
     .status-pill {
       display: inline-block;
-      padding: 3px 9px;
+      padding: 4px 11px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
       white-space: nowrap;
     }
@@ -189,23 +239,27 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     .st-Selected { background: #14532d; color: #86efac; }
     .st-Rejected { background: #7f1d1d; color: #fecaca; }
     .st-No-Response { background: #334155; color: #cbd5e1; }
+    .st-Done { background: #14532d; color: #86efac; }
+    .st-Current { background: #78350f; color: #fde68a; }
+    .st-Upcoming { background: #1e3a8a; color: #bfdbfe; }
 
     .banner {
       padding: 10px 14px;
       border-radius: 8px;
       margin-bottom: 14px;
-      font-size: 13px;
+      font-size: 14px;
       display: none;
     }
     .banner.error { background: #450a0a; border: 1px solid #b91c1c; color: #fecaca; display: block; }
     .banner.info { background: #172554; border: 1px solid #1d4ed8; color: #bfdbfe; display: block; }
-    .empty { color: var(--muted); font-size: 13px; padding: 14px; text-align: center; }
+    .empty { color: var(--muted); font-size: 14px; padding: 18px; text-align: center; }
     a { color: #60a5fa; }
 
+    /* Modals & Details Panel */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.75);
+      background: rgba(2, 6, 23, 0.78);
       display: none;
       align-items: center;
       justify-content: center;
@@ -218,18 +272,67 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       border: 1px solid var(--border);
       border-radius: 12px;
       width: 100%;
-      max-width: 680px;
-      max-height: 90vh;
+      max-width: 760px;
+      max-height: 92vh;
       overflow-y: auto;
-      padding: 18px;
+      padding: 20px;
     }
     .modal-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
+      gap: 10px;
     }
-    .modal-head h2 { margin: 0; }
+    .modal-head h2 { margin: 0; font-size: 20px; }
+
+    .detail-highlight {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #172554;
+      border: 1px solid #2563eb;
+      margin-bottom: 16px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .detail-highlight.urg-red { background: #450a0a; border-color: #b91c1c; color: #fecaca; }
+    .detail-highlight.urg-orange { background: #451a03; border-color: #d97706; color: #fde68a; }
+
+    .detail-section {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .detail-section h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+    }
+    .kv-label { font-size: 12px; color: var(--muted); }
+    .kv-val { font-size: 15px; font-weight: 600; color: var(--text); word-break: break-word; }
+
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+
     .form-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -241,9 +344,9 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       border-left: 2px solid var(--accent);
       padding: 6px 0 6px 12px;
       margin-bottom: 8px;
-      font-size: 13px;
+      font-size: 14px;
     }
-    .timeline-meta { font-size: 11px; color: var(--muted); }
+    .timeline-meta { font-size: 12px; color: var(--muted); }
     .login-box { max-width: 420px; margin: 60px auto; }
 
     @media (max-width: 900px) {
@@ -255,7 +358,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       body { padding: 12px; }
       .summary-grid { grid-template-columns: 1fr; }
       .filters { grid-template-columns: 1fr; }
-      .form-grid { grid-template-columns: 1fr; }
+      .form-grid, .kv-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -281,6 +384,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       </div>
       <div class="actions">
         <button id="open-add-btn">+ Add Manually</button>
+        <button id="open-msg-btn" class="secondary">Paste Message</button>
         <button id="open-csv-btn" class="secondary">Import CSV</button>
         <button id="check-rem-btn" class="secondary">Check Reminders</button>
         <button id="demo-seed-btn" class="secondary" style="display:none">Load 30 Demo</button>
@@ -343,7 +447,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="filters">
-        <input id="f-search" type="search" placeholder="Search company, role, platform, next step..." />
+        <input id="f-search" type="search" placeholder="Search company, role, location, platform..." />
         <select id="f-type">
           <option value="">All Types</option>
           <option value="job">Job</option>
@@ -367,79 +471,123 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         <button id="f-reset" class="secondary">Reset</button>
       </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Company</th>
-              <th>Role</th>
-              <th>Location</th>
-              <th>Type</th>
-              <th>Platform</th>
-              <th>Applied date</th>
-              <th>Status</th>
-              <th>Next step / Round</th>
-              <th>Due date</th>
-              <th>Link</th>
-            </tr>
-          </thead>
-          <tbody id="opps-tbody">
-            <tr><td colspan="10" class="empty">Loading applications...</td></tr>
-          </tbody>
-        </table>
+      <div id="opp-list" class="opp-list">
+        <div class="card empty">Loading applications...</div>
       </div>
     </section>
   </div>
 
-  <!-- Row Details / Edit / Delete Modal -->
+  <!-- Structured Details / Edit / Delete Modal -->
   <div id="detail-modal" class="modal-backdrop">
     <div class="modal">
       <div class="modal-head">
         <h2 id="detail-title">Application Details</h2>
-        <button class="secondary sm" onclick="closeModal('detail-modal')">Close</button>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="toggle-edit-btn" class="secondary sm">Edit</button>
+          <button class="secondary sm" onclick="closeModal('detail-modal')">Close</button>
+        </div>
       </div>
       <div id="detail-error" class="banner"></div>
-      <div class="form-grid">
-        <div class="form-field"><label>Company</label><input id="ed-company" /></div>
-        <div class="form-field"><label>Role</label><input id="ed-role" /></div>
-        <div class="form-field"><label>Location</label><input id="ed-location" /></div>
-        <div class="form-field">
-          <label>Type</label>
-          <select id="ed-type"><option value="job">Job</option><option value="hackathon">Hackathon</option></select>
+
+      <!-- 4. Next step highlighted at the top -->
+      <div id="detail-next-box" class="detail-highlight"></div>
+
+      <!-- Read-only structured view -->
+      <div id="detail-readonly">
+        <div class="detail-section">
+          <h3>1. Basic Info</h3>
+          <div id="detail-basic" class="kv-grid"></div>
         </div>
-        <div class="form-field"><label>Platform</label><input id="ed-platform" /></div>
-        <div class="form-field">
-          <label>Status</label>
-          <select id="ed-status">
-            <option value="Applied">Applied</option>
-            <option value="Registered">Registered</option>
-            <option value="Shortlisted">Shortlisted</option>
-            <option value="Round Scheduled">Round Scheduled</option>
-            <option value="Submitted">Submitted</option>
-            <option value="Completed">Completed</option>
-            <option value="Selected">Selected</option>
-            <option value="Rejected">Rejected</option>
-            <option value="No Response">No Response</option>
-          </select>
+
+        <div id="detail-dates-section" class="detail-section" style="display:none">
+          <h3>2. Dates</h3>
+          <div id="detail-dates" class="kv-grid"></div>
         </div>
-        <div class="form-field"><label>Round</label><input id="ed-round" /></div>
-        <div class="form-field"><label>Next step</label><input id="ed-next" /></div>
-        <div class="form-field"><label>Due date (ISO or YYYY-MM-DDTHH:MM)</label><input id="ed-due" /></div>
-      </div>
-      <div class="form-field" style="margin-bottom:12px"><label>Link</label><input id="ed-link" /></div>
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:16px">
-        <button id="save-edit-btn">Save Changes</button>
-        <div id="delete-controls" style="display:flex;gap:8px;align-items:center">
-          <button id="delete-ask-btn" class="danger">Delete</button>
-          <span id="delete-confirm-box" style="display:none;gap:6px;align-items:center">
-            <span style="font-size:12px;color:#fecaca">Confirm delete?</span>
-            <button id="delete-yes-btn" class="danger sm">Yes, Delete</button>
-            <button id="delete-no-btn" class="secondary sm">Cancel</button>
-          </span>
+
+        <div id="detail-rounds-section" class="detail-section" style="display:none">
+          <h3>3. Rounds Timeline</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Round</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Submission needed</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="detail-rounds-body"></tbody>
+            </table>
+          </div>
         </div>
       </div>
-      <h3 style="font-size:14px;margin:0 0 8px">Timeline of Updates</h3>
-      <div id="detail-timeline"><div class="empty">No updates yet.</div></div>
+
+      <!-- Edit Form (hidden until Edit is clicked) -->
+      <div id="detail-edit-form" class="detail-section" style="display:none">
+        <h3>Edit Details</h3>
+        <div class="form-grid">
+          <div class="form-field"><label>Company / Event</label><input id="ed-company" /></div>
+          <div class="form-field"><label>Role / Track</label><input id="ed-role" /></div>
+          <div class="form-field"><label>Platform</label><input id="ed-platform" /></div>
+          <div class="form-field"><label>Location</label><input id="ed-location" /></div>
+          <div class="form-field">
+            <label>Work mode</label>
+            <select id="ed-work-mode">
+              <option value="">Not mentioned</option>
+              <option value="Online">Online</option>
+              <option value="Onsite">Onsite</option>
+              <option value="Hybrid">Hybrid</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Type</label>
+            <select id="ed-type"><option value="job">Job</option><option value="hackathon">Hackathon</option></select>
+          </div>
+          <div class="form-field">
+            <label>Status</label>
+            <select id="ed-status">
+              <option value="Applied">Applied</option>
+              <option value="Registered">Registered</option>
+              <option value="Shortlisted">Shortlisted</option>
+              <option value="Round Scheduled">Round Scheduled</option>
+              <option value="Submitted">Submitted</option>
+              <option value="Completed">Completed</option>
+              <option value="Selected">Selected</option>
+              <option value="Rejected">Rejected</option>
+              <option value="No Response">No Response</option>
+            </select>
+          </div>
+          <div class="form-field"><label>Current round</label><input id="ed-round" /></div>
+          <div class="form-field"><label>Next step</label><input id="ed-next" /></div>
+          <div class="form-field"><label>Next due date (ISO or YYYY-MM-DDTHH:MM)</label><input id="ed-due" /></div>
+        </div>
+        <div id="ed-hackathon-dates" class="form-grid" style="display:none">
+          <div class="form-field"><label>Registration deadline</label><input id="ed-reg-deadline" /></div>
+          <div class="form-field"><label>Start date</label><input id="ed-start-date" /></div>
+          <div class="form-field"><label>End date</label><input id="ed-end-date" /></div>
+        </div>
+        <div class="form-field" style="margin-bottom:12px"><label>Link</label><input id="ed-link" /></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="save-edit-btn">Save Changes</button>
+          <button id="cancel-edit-btn" class="secondary">Cancel Edit</button>
+        </div>
+      </div>
+
+      <!-- 5. Update history + Delete -->
+      <div class="detail-section">
+        <h3>Update History</h3>
+        <div id="detail-timeline"><div class="empty">No updates yet.</div></div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center">
+        <button id="delete-ask-btn" class="danger sm">Delete</button>
+        <span id="delete-confirm-box" style="display:none;gap:6px;align-items:center">
+          <span style="font-size:13px;color:#fecaca">Confirm delete?</span>
+          <button id="delete-yes-btn" class="danger sm">Yes, Delete</button>
+          <button id="delete-no-btn" class="secondary sm">Cancel</button>
+        </span>
+      </div>
     </div>
   </div>
 
@@ -454,12 +602,21 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       <div class="form-grid">
         <div class="form-field"><label>Company / Event *</label><input id="add-company" /></div>
         <div class="form-field"><label>Role / Track</label><input id="add-role" /></div>
-        <div class="form-field"><label>Location</label><input id="add-location" placeholder="Bengaluru, Remote..." /></div>
         <div class="form-field">
           <label>Type</label>
           <select id="add-type"><option value="job">Job</option><option value="hackathon">Hackathon</option></select>
         </div>
         <div class="form-field"><label>Platform</label><input id="add-platform" placeholder="LinkedIn, Naukri, Unstop..." /></div>
+        <div class="form-field"><label>Location</label><input id="add-location" placeholder="Bengaluru, Hyderabad..." /></div>
+        <div class="form-field">
+          <label>Work mode</label>
+          <select id="add-work-mode">
+            <option value="">Not mentioned</option>
+            <option value="Online">Online</option>
+            <option value="Onsite">Onsite</option>
+            <option value="Hybrid">Hybrid</option>
+          </select>
+        </div>
         <div class="form-field">
           <label>Status</label>
           <select id="add-status">
@@ -471,7 +628,12 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
             <option value="Completed">Completed</option>
           </select>
         </div>
-        <div class="form-field"><label>Due date &amp; time</label><input id="add-due" type="datetime-local" /></div>
+        <div class="form-field"><label>Next due date &amp; time</label><input id="add-due" type="datetime-local" /></div>
+      </div>
+      <div id="add-hackathon-dates" class="form-grid" style="display:none">
+        <div class="form-field"><label>Registration deadline</label><input id="add-reg-deadline" type="datetime-local" /></div>
+        <div class="form-field"><label>Start date</label><input id="add-start-date" type="datetime-local" /></div>
+        <div class="form-field"><label>End date</label><input id="add-end-date" type="datetime-local" /></div>
       </div>
       <div class="form-field" style="margin-bottom:10px"><label>Next step</label><input id="add-next" /></div>
       <div class="form-field" style="margin-bottom:12px"><label>Link</label><input id="add-link" placeholder="https://..." /></div>
@@ -483,6 +645,22 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <!-- Paste Message (WhatsApp / Email) Modal -->
+  <div id="msg-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Paste WhatsApp or Email Message</h2>
+        <button class="secondary sm" onclick="closeModal('msg-modal')">Close</button>
+      </div>
+      <p class="sub" style="margin-bottom:8px">Paste a confirmation or update message (e.g. from WhatsApp or mail). ApplyPilot extracts Company, Role, Location, and Dates without guessing.</p>
+      <div id="msg-banner" class="banner"></div>
+      <textarea id="msg-input" placeholder="Example: Thank you for applying for Machine Learning Engineer at Honhr. Assignment due by 20 Dec 2026, 11:59 PM."></textarea>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="msg-submit-btn">Extract &amp; Save</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Import CSV Modal -->
   <div id="csv-modal" class="modal-backdrop">
     <div class="modal">
@@ -490,12 +668,12 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         <h2>Import CSV</h2>
         <button class="secondary sm" onclick="closeModal('csv-modal')">Close</button>
       </div>
-      <p class="sub" style="margin-bottom:8px">Columns: <code>company,role,type,platform,status,due_at,link,next_step</code></p>
+      <p class="sub" style="margin-bottom:8px">Columns: <code>company,role,type,platform,location,status,due_at,link,next_step</code></p>
       <div id="csv-msg" class="banner"></div>
       <div style="margin-bottom:8px">
         <input id="csv-file" type="file" accept=".csv,text/csv" />
       </div>
-      <textarea id="csv-text" placeholder="company,role,type,platform,status,due_at,link,next_step&#10;Acme Corp,Backend Intern,job,LinkedIn,Applied,,https://linkedin.com/jobs/1,Wait for reply"></textarea>
+      <textarea id="csv-text" placeholder="company,role,type,platform,location,status,due_at,link,next_step&#10;Acme Corp,Backend Intern,job,LinkedIn,Bengaluru,Applied,,https://linkedin.com/jobs/1,Wait for reply"></textarea>
       <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap">
         <button id="csv-preview-btn" class="secondary">Preview &amp; Check Duplicates</button>
         <button id="csv-import-btn" class="ok" style="display:none">Confirm Import (Skip Duplicates)</button>
@@ -540,11 +718,59 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       return "st-" + String(status || "Applied").replace(/\s+/g, "-");
     }
 
-    function fmtDate(iso) {
-      if (!iso) return "-";
+    function fmtFullDate(iso) {
+      if (!iso) return "Not mentioned";
       const d = new Date(iso);
       if (isNaN(d.getTime())) return esc(iso);
-      return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const day = d.getDate();
+      const mon = months[d.getMonth()];
+      const yr = d.getFullYear();
+      let h = d.getHours();
+      const m = String(d.getMinutes()).padStart(2, "0");
+      const ampm = h >= 12 ? "PM" : "AM";
+      h = h % 12 || 12;
+      return `${day} ${mon} ${yr}, ${h}:${m} ${ampm}`;
+    }
+
+    function fmtShortDate(iso) {
+      if (!iso) return "Not mentioned";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return esc(iso);
+      const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      return `${d.getDate()} ${months[d.getMonth()]}`;
+    }
+
+    function nearestDateIso(o) {
+      const candidates = [o.due_at, o.registration_deadline, o.start_date, o.end_date].filter(Boolean);
+      let best = "";
+      let bestMs = Number.MAX_SAFE_INTEGER;
+      for (const c of candidates) {
+        const ms = Date.parse(c);
+        if (!isNaN(ms) && ms < bestMs) {
+          bestMs = ms;
+          best = c;
+        }
+      }
+      return best;
+    }
+
+    function urgencyInfo(iso) {
+      if (!iso) return { cls: "", daysText: "" };
+      const ms = Date.parse(iso);
+      if (isNaN(ms)) return { cls: "", daysText: "" };
+      const diffHours = (ms - Date.now()) / (1000 * 60 * 60);
+      const days = Math.ceil(diffHours / 24);
+      let daysText = "";
+      if (diffHours < 0) daysText = "Overdue";
+      else if (days <= 0) daysText = "Today";
+      else if (days === 1) daysText = "1 day left";
+      else daysText = `${days} days left`;
+
+      let cls = "";
+      if (diffHours <= 48) cls = "urg-red";
+      else if (diffHours <= 168) cls = "urg-orange";
+      return { cls, daysText };
     }
 
     function getHeaders() {
@@ -615,7 +841,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         renderSummary();
         renderNeedsAction();
         populatePlatformFilter();
-        renderTable();
+        renderCards();
       } catch (err) {
         if (err.message !== "Unauthorized") {
           showBanner("global-banner", "Could not load dashboard data: " + err.message, "error");
@@ -647,7 +873,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         ? na.deadlines_48h.map(o => `
             <div class="action-item clickable" onclick="openDetail(${o.id})">
               <strong>${esc(o.company)}</strong> — ${esc(o.role || o.type)}<br/>
-              <span class="sub">Due: ${fmtDate(o.due_at)}</span>
+              <span class="sub">Due: ${fmtFullDate(o.due_at)}</span>
             </div>
           `).join("")
         : '<div class="empty">None due within 48h</div>';
@@ -670,7 +896,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         ? na.followups_due.map(o => `
             <div class="action-item clickable" onclick="openDetail(${o.id})">
               <strong>${esc(o.company)}</strong> — ${esc(o.role || o.type)}<br/>
-              <span class="sub">Applied: ${fmtDate(o.created_at)}</span>
+              <span class="sub">Applied on ${fmtShortDate(o.created_at)}</span>
             </div>
           `).join("")
         : '<div class="empty">No follow-ups due</div>';
@@ -687,15 +913,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
     function filterByTab(opps) {
       if (activeTab === "upcoming") {
-        const list = opps.filter(o =>
+        return opps.filter(o =>
           ["Round Scheduled", "Shortlisted", "Registered"].includes(o.status) ||
-          (o.due_at && !["Completed", "Selected", "Rejected", "No Response"].includes(o.status))
+          (nearestDateIso(o) && !["Completed", "Selected", "Rejected", "No Response"].includes(o.status))
         );
-        return list.sort((a, b) => {
-          const da = a.due_at ? Date.parse(a.due_at) : Number.MAX_SAFE_INTEGER;
-          const db = b.due_at ? Date.parse(b.due_at) : Number.MAX_SAFE_INTEGER;
-          return (isNaN(da) ? Number.MAX_SAFE_INTEGER : da) - (isNaN(db) ? Number.MAX_SAFE_INTEGER : db);
-        });
       }
       if (activeTab === "applied") {
         return opps.filter(o => ["Applied", "Registered"].includes(o.status));
@@ -709,46 +930,92 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       return opps;
     }
 
-    function renderTable() {
+    function sortByNearestDate(list) {
+      return [...list].sort((a, b) => {
+        const da = nearestDateIso(a);
+        const db = nearestDateIso(b);
+        const ma = da ? Date.parse(da) : Number.MAX_SAFE_INTEGER;
+        const mb = db ? Date.parse(db) : Number.MAX_SAFE_INTEGER;
+        const va = isNaN(ma) ? Number.MAX_SAFE_INTEGER : ma;
+        const vb = isNaN(mb) ? Number.MAX_SAFE_INTEGER : mb;
+        if (va !== vb) return va - vb;
+        return Date.parse(b.updated_at || "") - Date.parse(a.updated_at || "");
+      });
+    }
+
+    function renderCards() {
       const q = document.getElementById("f-search").value.trim().toLowerCase();
       const t = document.getElementById("f-type").value;
       const p = document.getElementById("f-platform").value;
       const st = document.getElementById("f-status").value;
 
-      let list = filterByTab([...dashboardData.opportunities]);
+      let list = filterByTab(dashboardData.opportunities);
       list = list.filter(o => {
         if (t && o.type !== t) return false;
         if (p && o.platform !== p) return false;
         if (st && o.status !== st) return false;
         if (q) {
-          const hay = `${o.company} ${o.role} ${o.location} ${o.platform} ${o.next_step} ${o.round}`.toLowerCase();
+          const hay = `${o.company} ${o.role} ${o.location} ${o.work_mode} ${o.platform} ${o.next_step} ${o.round}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
-      const tbody = document.getElementById("opps-tbody");
+      list = sortByNearestDate(list);
+
+      const container = document.getElementById("opp-list");
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="10" class="empty">No applications match this tab or filter yet.</td></tr>';
+        container.innerHTML = '<div class="card empty">No applications match this tab or filter yet.</div>';
         return;
       }
 
-      tbody.innerHTML = list.map(o => {
+      container.innerHTML = list.map(o => {
         const href = safeUrl(o.link);
-        const step = [o.round, o.next_step].filter(Boolean).join(" — ");
+        const isHack = o.type === "hackathon";
+        const typeLabel = isHack ? "Hackathon" : "Job";
+        const locPart = o.location ? esc(o.location) : "Not mentioned";
+        const modePart = o.work_mode ? ` (${esc(o.work_mode)})` : "";
+        const metaParts = [
+          esc(o.role || "Not mentioned"),
+          esc(o.platform || "Not mentioned"),
+          locPart + modePart,
+        ].join(" · ");
+
+        const nextDate = nearestDateIso(o);
+        const urg = ["Selected", "Rejected", "No Response", "Completed"].includes(o.status)
+          ? { cls: "", daysText: "" }
+          : urgencyInfo(nextDate);
+
+        const nextLabel = [o.round, o.next_step].filter(Boolean).join(" — ") || "Waiting for update";
+        const nextLine = nextDate
+          ? `${esc(nextLabel)} · ${fmtFullDate(nextDate)}${urg.daysText ? ` · ${urg.daysText}` : ""}`
+          : `${esc(nextLabel)} · Date: Not mentioned`;
+
         return `
-          <tr class="data-row" onclick="openDetail(${o.id})">
-            <td><strong>${esc(o.company)}</strong>${o.is_demo ? ' <span class="status-pill st-No-Response">DEMO</span>' : ""}</td>
-            <td>${esc(o.role || "-")}</td>
-            <td>${esc(o.location || "-")}</td>
-            <td>${esc(o.type === "hackathon" ? "Hackathon" : "Job")}</td>
-            <td>${esc(o.platform || "-")}</td>
-            <td>${fmtDate(o.created_at)}</td>
-            <td><span class="status-pill ${statusClass(o.status)}">${esc(o.status)}</span></td>
-            <td>${esc(step || "-")}</td>
-            <td>${fmtDate(o.due_at)}</td>
-            <td onclick="event.stopPropagation()">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">Open</a>` : "-"}</td>
-          </tr>
+          <div class="opp-card ${urg.cls}">
+            <div class="opp-top">
+              <div class="opp-title-row">
+                <span class="type-tag ${isHack ? "hackathon" : ""}">${typeLabel}</span>
+                <span class="opp-company">${esc(o.company)}</span>
+                ${o.is_demo ? '<span class="status-pill st-No-Response">DEMO</span>' : ""}
+              </div>
+              <span class="status-pill ${statusClass(o.status)}">${esc(o.status)}</span>
+            </div>
+
+            <div class="opp-meta">${metaParts}</div>
+
+            <div class="opp-next ${urg.cls}">
+              <span>NEXT: ${nextLine}</span>
+            </div>
+
+            <div class="opp-bottom">
+              <span>Applied on ${fmtShortDate(o.created_at)}</span>
+              <div style="display:flex;gap:8px;align-items:center">
+                ${href ? `<a class="btn secondary sm" href="${esc(href)}" target="_blank" rel="noopener">Open link</a>` : ""}
+                <button class="sm" onclick="openDetail(${o.id})">Details</button>
+              </div>
+            </div>
+          </div>
         `;
       }).join("");
     }
@@ -761,34 +1028,106 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       await loadDashboard();
     }
 
+    function kvItem(label, valHtml) {
+      return `<div><div class="kv-label">${esc(label)}</div><div class="kv-val">${valHtml}</div></div>`;
+    }
+
+    function setEditMode(editing) {
+      document.getElementById("detail-readonly").style.display = editing ? "none" : "block";
+      document.getElementById("detail-edit-form").style.display = editing ? "block" : "none";
+      document.getElementById("toggle-edit-btn").textContent = editing ? "View" : "Edit";
+    }
+
     async function openDetail(id) {
       currentDetailId = id;
       showBanner("detail-error", "");
+      setEditMode(false);
       document.getElementById("delete-confirm-box").style.display = "none";
       document.getElementById("delete-ask-btn").style.display = "inline-flex";
+
       const res = await apiFetch(`/api/opportunities/${id}`);
       if (!res.ok) return;
       const data = await res.json();
       const o = data.opportunity;
+      const rounds = data.rounds || [];
+      const isHack = o.type === "hackathon";
 
-      document.getElementById("detail-title").textContent = `${o.company} (${o.role || o.type})`;
+      document.getElementById("detail-title").textContent = o.company || "Application Details";
+
+      // Highlighted Next Step at the top
+      const nextDate = nearestDateIso(o);
+      const urg = urgencyInfo(nextDate);
+      const nextBox = document.getElementById("detail-next-box");
+      nextBox.className = `detail-highlight ${urg.cls}`;
+      const stepText = [o.round, o.next_step].filter(Boolean).join(" — ") || "Waiting for update";
+      nextBox.textContent = nextDate
+        ? `NEXT STEP: ${stepText} · ${fmtFullDate(nextDate)}${urg.daysText ? ` (${urg.daysText})` : ""}`
+        : `NEXT STEP: ${stepText} · Due date: Not mentioned`;
+
+      // 1. Basic Info
+      const href = safeUrl(o.link);
+      document.getElementById("detail-basic").innerHTML = [
+        kvItem("Company / Event", esc(o.company || "Not mentioned")),
+        kvItem("Role / Track", esc(o.role || "Not mentioned")),
+        kvItem("Platform", esc(o.platform || "Not mentioned")),
+        kvItem("Location", esc(o.location || "Not mentioned")),
+        kvItem("Work mode", esc(o.work_mode || "Not mentioned")),
+        kvItem("Link", href ? `<a href="${esc(href)}" target="_blank" rel="noopener">Open link</a>` : "Not mentioned"),
+      ].join("");
+
+      // 2 & 3: Dates and Rounds Timeline (hidden for normal jobs!)
+      const datesSec = document.getElementById("detail-dates-section");
+      const roundsSec = document.getElementById("detail-rounds-section");
+      if (isHack) {
+        datesSec.style.display = "block";
+        document.getElementById("detail-dates").innerHTML = [
+          kvItem("Registration deadline", fmtFullDate(o.registration_deadline)),
+          kvItem("Start date", fmtFullDate(o.start_date)),
+          kvItem("End date", fmtFullDate(o.end_date)),
+        ].join("");
+
+        roundsSec.style.display = "block";
+        const rBody = document.getElementById("detail-rounds-body");
+        rBody.innerHTML = rounds.length
+          ? rounds.map(r => `
+              <tr>
+                <td><strong>${esc(r.name || "Not mentioned")}</strong></td>
+                <td>${fmtFullDate(r.start_at)}</td>
+                <td>${fmtFullDate(r.end_at)}</td>
+                <td>${r.submission_needed ? "Yes" : "No"}</td>
+                <td><span class="status-pill ${statusClass(r.status)}">${esc(r.status)}</span></td>
+              </tr>
+            `).join("")
+          : '<tr><td colspan="5" class="empty">No rounds mentioned yet.</td></tr>';
+      } else {
+        datesSec.style.display = "none";
+        roundsSec.style.display = "none";
+      }
+
+      // Populate Edit form
       document.getElementById("ed-company").value = o.company || "";
       document.getElementById("ed-role").value = o.role || "";
-      document.getElementById("ed-location").value = o.location || "";
-      document.getElementById("ed-type").value = o.type || "job";
       document.getElementById("ed-platform").value = o.platform || "";
+      document.getElementById("ed-location").value = o.location || "";
+      document.getElementById("ed-work-mode").value = o.work_mode || "";
+      document.getElementById("ed-type").value = o.type || "job";
       document.getElementById("ed-status").value = o.status || "Applied";
       document.getElementById("ed-round").value = o.round || "";
       document.getElementById("ed-next").value = o.next_step || "";
       document.getElementById("ed-due").value = o.due_at || "";
+      document.getElementById("ed-reg-deadline").value = o.registration_deadline || "";
+      document.getElementById("ed-start-date").value = o.start_date || "";
+      document.getElementById("ed-end-date").value = o.end_date || "";
       document.getElementById("ed-link").value = o.link || "";
+      document.getElementById("ed-hackathon-dates").style.display = isHack ? "grid" : "none";
 
+      // Update History
       const tl = document.getElementById("detail-timeline");
       tl.innerHTML = data.updates.length
         ? data.updates.map(u => `
             <div class="timeline-item">
               <div>${esc(u.summary)}</div>
-              <div class="timeline-meta">${esc(u.source)} • ${fmtDate(u.created_at)}</div>
+              <div class="timeline-meta">${esc(u.source)} · ${fmtFullDate(u.created_at)}</div>
             </div>
           `).join("")
         : '<div class="empty">No updates logged yet.</div>';
@@ -796,18 +1135,34 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       document.getElementById("detail-modal").classList.add("open");
     }
 
+    document.getElementById("toggle-edit-btn").addEventListener("click", () => {
+      const isEditing = document.getElementById("detail-edit-form").style.display === "block";
+      setEditMode(!isEditing);
+    });
+    document.getElementById("cancel-edit-btn").addEventListener("click", () => setEditMode(false));
+    document.getElementById("ed-type").addEventListener("change", (e) => {
+      document.getElementById("ed-hackathon-dates").style.display = e.target.value === "hackathon" ? "grid" : "none";
+    });
+    document.getElementById("add-type").addEventListener("change", (e) => {
+      document.getElementById("add-hackathon-dates").style.display = e.target.value === "hackathon" ? "grid" : "none";
+    });
+
     document.getElementById("save-edit-btn").addEventListener("click", async () => {
       if (!currentDetailId) return;
       const body = {
         company: document.getElementById("ed-company").value.trim(),
         role: document.getElementById("ed-role").value.trim(),
-        location: document.getElementById("ed-location").value.trim(),
-        type: document.getElementById("ed-type").value,
         platform: document.getElementById("ed-platform").value.trim(),
+        location: document.getElementById("ed-location").value.trim(),
+        work_mode: document.getElementById("ed-work-mode").value,
+        type: document.getElementById("ed-type").value,
         status: document.getElementById("ed-status").value,
         round: document.getElementById("ed-round").value.trim(),
         next_step: document.getElementById("ed-next").value.trim(),
         due_at: document.getElementById("ed-due").value.trim(),
+        registration_deadline: document.getElementById("ed-reg-deadline").value.trim(),
+        start_date: document.getElementById("ed-start-date").value.trim(),
+        end_date: document.getElementById("ed-end-date").value.trim(),
         link: document.getElementById("ed-link").value.trim(),
       };
       const res = await apiFetch(`/api/opportunities/${currentDetailId}`, {
@@ -818,7 +1173,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         showBanner("detail-error", "Failed to save changes", "error");
         return;
       }
-      closeModal("detail-modal");
+      await openDetail(currentDetailId);
       await loadDashboard();
     });
 
@@ -849,7 +1204,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         else if (activeCard === "rejected") { activeTab = "all"; document.getElementById("f-status").value = "Rejected"; }
         document.querySelectorAll(".tab-btn").forEach(t => t.classList.toggle("active", t.dataset.tab === activeTab));
         renderSummary();
-        renderTable();
+        renderCards();
       });
     });
 
@@ -859,13 +1214,13 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         activeCard = "";
         document.querySelectorAll(".tab-btn").forEach(t => t.classList.toggle("active", t === btn));
         renderSummary();
-        renderTable();
+        renderCards();
       });
     });
 
     ["f-search", "f-type", "f-platform", "f-status"].forEach(id => {
-      document.getElementById(id).addEventListener("input", renderTable);
-      document.getElementById(id).addEventListener("change", renderTable);
+      document.getElementById(id).addEventListener("input", renderCards);
+      document.getElementById(id).addEventListener("change", renderCards);
     });
 
     document.getElementById("f-reset").addEventListener("click", () => {
@@ -875,10 +1230,15 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       document.getElementById("f-status").value = "";
       activeCard = "";
       renderSummary();
-      renderTable();
+      renderCards();
     });
 
     // Add Manually
+    function normDateInput(val) {
+      if (!val) return "";
+      return val.length === 16 ? val + ":00+05:30" : val;
+    }
+
     document.getElementById("open-add-btn").addEventListener("click", () => {
       manualPayload = null;
       showBanner("add-msg", "");
@@ -890,15 +1250,18 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     document.getElementById("add-preview-btn").addEventListener("click", async () => {
       const company = document.getElementById("add-company").value.trim();
       if (!company) { showBanner("add-msg", "Company / Event name is required.", "error"); return; }
-      const dueRaw = document.getElementById("add-due").value.trim();
       manualPayload = {
         company,
         role: document.getElementById("add-role").value.trim(),
         location: document.getElementById("add-location").value.trim(),
+        work_mode: document.getElementById("add-work-mode").value,
         type: document.getElementById("add-type").value,
         platform: document.getElementById("add-platform").value.trim(),
         status: document.getElementById("add-status").value,
-        due_at: dueRaw ? (dueRaw.length === 16 ? dueRaw + ":00+05:30" : dueRaw) : "",
+        due_at: normDateInput(document.getElementById("add-due").value.trim()),
+        registration_deadline: normDateInput(document.getElementById("add-reg-deadline").value.trim()),
+        start_date: normDateInput(document.getElementById("add-start-date").value.trim()),
+        end_date: normDateInput(document.getElementById("add-end-date").value.trim()),
         next_step: document.getElementById("add-next").value.trim(),
         link: document.getElementById("add-link").value.trim(),
       };
@@ -924,10 +1287,35 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       });
       if (!res.ok) { showBanner("add-msg", "Failed to save.", "error"); return; }
       closeModal("add-modal");
-      ["add-company", "add-role", "add-location", "add-platform", "add-due", "add-next", "add-link"].forEach(id => {
+      ["add-company", "add-role", "add-location", "add-platform", "add-due", "add-reg-deadline", "add-start-date", "add-end-date", "add-next", "add-link"].forEach(id => {
         document.getElementById(id).value = "";
       });
       await loadDashboard();
+    });
+
+    // Paste Message (WhatsApp / Mail)
+    document.getElementById("open-msg-btn").addEventListener("click", () => {
+      showBanner("msg-banner", "");
+      document.getElementById("msg-input").value = "";
+      document.getElementById("msg-modal").classList.add("open");
+    });
+
+    document.getElementById("msg-submit-btn").addEventListener("click", async () => {
+      const message = document.getElementById("msg-input").value.trim();
+      if (!message) { showBanner("msg-banner", "Paste a message first.", "error"); return; }
+      const res = await apiFetch("/api/capture/message", {
+        method: "POST",
+        body: JSON.stringify({ message }),
+      });
+      const out = await res.json();
+      if (out.status === "saved" || out.status === "updated") {
+        closeModal("msg-modal");
+        showBanner("global-banner", out.message, "info");
+        await loadDashboard();
+      } else {
+        showBanner("msg-banner", out.message, out.status === "blocked" ? "error" : "info");
+        await loadDashboard();
+      }
     });
 
     // CSV Import
@@ -979,7 +1367,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       await loadDashboard();
     });
 
-    // Reminders & Auth
+    // Reminders, Demo, Auth
     document.getElementById("check-rem-btn").addEventListener("click", async () => {
       const res = await apiFetch("/api/reminders/check", { method: "POST" });
       const data = await res.json();
