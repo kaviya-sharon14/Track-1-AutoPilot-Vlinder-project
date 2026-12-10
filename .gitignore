@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets, tokens & credentials
+.env
+.env.*
+!.env.example
+credentials.json
+token.json
+tokens/
+*.pem
+*.key
+
+# Database & local data
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Screenshots & temp media
+screenshots/
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
