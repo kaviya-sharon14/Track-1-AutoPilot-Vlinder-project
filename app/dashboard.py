@@ -1,6 +1,6 @@
 """Plain HTML/CSS/JS web dashboard served by FastAPI on localhost."""
 
-DASHBOARD_HTML = """<!DOCTYPE html>
+DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
