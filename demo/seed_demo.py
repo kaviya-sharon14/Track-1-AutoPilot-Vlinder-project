@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from app.config import settings
 from app.db.database import get_connection, init_db
 from app.db.repository import Repository
-from app.models.schemas import OpportunityCreate, OpportunityStatus, OpportunityType
+from app.models.schemas import OpportunityCreate, OpportunityStatus, OpportunityType, RoundItem
 from app.services.reminders import schedule_deadline_reminders
 
 
@@ -50,18 +50,24 @@ def build_demo_records(now: datetime | None = None) -> list[tuple[OpportunityCre
     records: list[tuple[OpportunityCreate, int]] = []
     for company, role, otype, platform, status, rnd, nxt, due_at, age_days in specs:
         slug = company.lower().replace(" ", "-")
+        is_hack = otype == "hackathon"
         records.append(
             (
                 OpportunityCreate(
                     type=OpportunityType(otype),
                     company=company,
                     role=role,
+                    location="Bengaluru" if not is_hack else "Pan India",
+                    work_mode="Online" if is_hack else "Hybrid",
                     platform=platform,
                     link=f"https://example.com/{slug}",
                     status=OpportunityStatus(status),
                     round=rnd,
                     next_step=nxt,
                     due_at=due_at,
+                    registration_deadline=due_at if is_hack else "",
+                    start_date=iso(timedelta(days=2)) if is_hack else "",
+                    end_date=iso(timedelta(days=5)) if is_hack else "",
                     is_demo=True,
                 ),
                 age_days,
@@ -94,8 +100,16 @@ def seed_demo(db_path: str = "") -> int:
             source_message_id=f"demo-seed-{opp.id}",
             summary=f"[DEMO] Initial status: {opp.status.value}",
         )
+        if opp.type == OpportunityType.HACKATHON:
+            repo.replace_rounds(
+                opp.id,
+                [
+                    RoundItem(name="Round 1: Ideation", start_at=opp.start_date, end_at=opp.due_at, submission_needed=True, status="Done"),
+                    RoundItem(name="Round 2: Prototype", start_at=opp.due_at, end_at=opp.end_date, submission_needed=True, status="Current"),
+                ],
+            )
         if opp.due_at:
-            schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+            schedule_deadline_reminders(repo, opp, rounds=repo.list_rounds(opp.id), demo_mode=settings.demo_mode)
     return len(records)
 
 
