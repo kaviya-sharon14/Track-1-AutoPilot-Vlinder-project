@@ -16,6 +16,7 @@ class OpportunityStatus(str, Enum):
     SHORTLISTED = "Shortlisted"
     ROUND_SCHEDULED = "Round Scheduled"
     SUBMITTED = "Submitted"
+    COMPLETED = "Completed"
     SELECTED = "Selected"
     REJECTED = "Rejected"
     NO_RESPONSE = "No Response"
@@ -49,6 +50,7 @@ class OpportunityCreate(BaseModel):
     next_step: str = ""
     due_at: str = ""
     calendar_event_id: str = ""
+    is_demo: bool = False
 
 
 class Opportunity(OpportunityCreate):

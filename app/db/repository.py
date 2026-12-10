@@ -33,9 +33,9 @@ class Repository:
                 """
                 INSERT INTO opportunities (
                     type, company, role, platform, link, status,
-                    round, next_step, due_at, calendar_event_id,
+                    round, next_step, due_at, calendar_event_id, is_demo,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     data.type.value,
@@ -48,6 +48,7 @@ class Repository:
                     data.next_step.strip(),
                     data.due_at.strip(),
                     data.calendar_event_id.strip(),
+                    1 if data.is_demo else 0,
                     now,
                     now,
                 ),
@@ -90,6 +91,24 @@ class Repository:
                 "SELECT * FROM opportunities WHERE id = ?", (opp_id,)
             ).fetchone()
             return Opportunity(**dict(row)) if row else None
+
+    def delete_opportunity(self, opp_id: int) -> bool:
+        with get_connection(self.db_path) as conn:
+            cur = conn.execute("DELETE FROM opportunities WHERE id = ?", (opp_id,))
+            return cur.rowcount > 0
+
+    def clear_demo_opportunities(self) -> int:
+        with get_connection(self.db_path) as conn:
+            cur = conn.execute("DELETE FROM opportunities WHERE is_demo = 1")
+            return cur.rowcount
+
+    def list_updates(self, opportunity_id: int) -> list[UpdateRecord]:
+        with get_connection(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT * FROM updates WHERE opportunity_id = ? ORDER BY created_at DESC, id DESC",
+                (opportunity_id,),
+            ).fetchall()
+            return [UpdateRecord(**dict(r)) for r in rows]
 
     def find_duplicates(
         self, company: str, role: str = "", link: str = ""

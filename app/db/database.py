@@ -16,12 +16,13 @@ CREATE TABLE IF NOT EXISTS opportunities (
     link TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL CHECK (status IN (
         'Applied', 'Registered', 'Shortlisted', 'Round Scheduled',
-        'Submitted', 'Selected', 'Rejected', 'No Response'
+        'Submitted', 'Completed', 'Selected', 'Rejected', 'No Response'
     )),
     round TEXT NOT NULL DEFAULT '',
     next_step TEXT NOT NULL DEFAULT '',
     due_at TEXT NOT NULL DEFAULT '',
     calendar_event_id TEXT NOT NULL DEFAULT '',
+    is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -89,6 +90,55 @@ def init_db(db_path: str) -> None:
             os.makedirs(parent, exist_ok=True)
     with get_connection(db_path) as conn:
         conn.executescript(SCHEMA_SQL)
+        _migrate_opportunities_table(conn)
+
+
+def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
+    """Ensure existing databases have is_demo column and 'Completed' status in CHECK."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(opportunities)").fetchall()}
+    if "is_demo" not in cols:
+        conn.execute("ALTER TABLE opportunities ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0")
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='opportunities'"
+    ).fetchone()
+    if row and "'Completed'" not in (row["sql"] or ""):
+        conn.executescript(
+            """
+            PRAGMA foreign_keys = OFF;
+            CREATE TABLE opportunities_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL CHECK (type IN ('job', 'hackathon')),
+                company TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT '',
+                platform TEXT NOT NULL DEFAULT '',
+                link TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL CHECK (status IN (
+                    'Applied', 'Registered', 'Shortlisted', 'Round Scheduled',
+                    'Submitted', 'Completed', 'Selected', 'Rejected', 'No Response'
+                )),
+                round TEXT NOT NULL DEFAULT '',
+                next_step TEXT NOT NULL DEFAULT '',
+                due_at TEXT NOT NULL DEFAULT '',
+                calendar_event_id TEXT NOT NULL DEFAULT '',
+                is_demo INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            INSERT INTO opportunities_new (
+                id, type, company, role, platform, link, status,
+                round, next_step, due_at, calendar_event_id, is_demo, created_at, updated_at
+            )
+            SELECT
+                id, type, company, role, platform, link, status,
+                round, next_step, due_at, calendar_event_id, is_demo, created_at, updated_at
+            FROM opportunities;
+            DROP TABLE opportunities;
+            ALTER TABLE opportunities_new RENAME TO opportunities;
+            CREATE INDEX IF NOT EXISTS idx_opportunities_company_role
+                ON opportunities (LOWER(company), LOWER(role));
+            PRAGMA foreign_keys = ON;
+            """
+        )
 
 
 @contextmanager

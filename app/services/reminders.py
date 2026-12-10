@@ -139,6 +139,44 @@ def dispatch_due_reminders(
     return sent_count
 
 
+def check_passed_interviews(
+    repo: Repository,
+    now: Optional[datetime] = None,
+) -> list[str]:
+    """When an interview/round time passes, ask 'Is it completed?' without duplicating questions."""
+    import json
+
+    current = _utc_now(now)
+    existing_open = repo.get_open_pending_questions()
+    already_asked_ids: set[int] = set()
+    for q in existing_open:
+        try:
+            data = json.loads(q.payload)
+            if data.get("kind") == "mark_completed":
+                already_asked_ids.add(int(data["opportunity_id"]))
+        except Exception:
+            pass
+
+    asked_msgs: list[str] = []
+    for opp in repo.list_opportunities():
+        if opp.status not in {OpportunityStatus.ROUND_SCHEDULED, OpportunityStatus.SHORTLISTED}:
+            continue
+        if opp.id in already_asked_ids or not opp.due_at:
+            continue
+        due_dt = parse_iso_datetime(opp.due_at)
+        if due_dt is None or due_dt > current:
+            continue
+
+        question_text = (
+            f"Interview/round time passed for {opp.company} ({opp.role or opp.type.value}) "
+            f"[{opp.round or opp.status.value}]. Is it completed?"
+        )
+        payload = json.dumps({"kind": "mark_completed", "opportunity_id": opp.id})
+        repo.add_pending_question(payload, question_text)
+        asked_msgs.append(question_text)
+    return asked_msgs
+
+
 def build_daily_digest(repo: Repository, demo_mode: bool = False) -> str:
     """Build a concise daily digest of active opportunities, upcoming deadlines, and open questions."""
     opps = repo.list_opportunities()

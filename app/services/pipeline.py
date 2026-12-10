@@ -198,6 +198,32 @@ def confirm_pending_question(
             opportunity=opp,
         )
 
+    if payload.get("kind") == "mark_completed":
+        opp_id = int(payload["opportunity_id"])
+        opp = repo.update_opportunity(opp_id, status=OpportunityStatus.COMPLETED)
+        if opp:
+            repo.add_update(
+                opp.id,
+                source="user",
+                source_message_id=f"completed-{opp.id}-{question_id}",
+                summary="User confirmed interview/round completed",
+            )
+            repo.log_audit(
+                actor="user",
+                action="mark_completed",
+                input_summary=f"#{opp.id} {opp.company}",
+                decision="save",
+                reason="User confirmed round/interview is completed",
+                result="Completed",
+            )
+            if on_saved:
+                on_saved(opp)
+        return CaptureOutcome(
+            status="saved",
+            message=f"Marked #{opp_id} ({opp.company}) as Completed." if opp else "Opportunity not found.",
+            opportunity=opp,
+        )
+
     return CaptureOutcome(status="saved", message="Answer recorded.")
 
 
