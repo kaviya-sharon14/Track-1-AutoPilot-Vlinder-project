@@ -84,3 +84,42 @@ def test_telegram_screenshot_capture_confirm_and_lookup(tmp_path) -> None:
     assert lookup_msg is not None
     assert "Track 1 Autopilot" in lookup_msg
     assert "https://devfolio.co/vlinder" in lookup_msg
+
+
+def test_telegram_accepts_multiple_my_applications_screenshots(tmp_path) -> None:
+    db_file = str(tmp_path / "tg_multi.db")
+    init_db(db_file)
+    repo = Repository(db_file)
+
+    s1 = tmp_path / "app1.png"
+    s2 = tmp_path / "app2.png"
+    s1.write_bytes(b"\x89PNG\r\n\x1a\n1")
+    s2.write_bytes(b"\x89PNG\r\n\x1a\n2")
+
+    llm = StubLLM(
+        {
+            "type": "job",
+            "company": "BatchCo",
+            "role": "SWE Intern",
+            "platform": "LinkedIn",
+            "link": "",
+            "status": "Applied",
+            "round": "",
+            "next_step": "",
+            "due_at": "",
+            "confidence": 0.9,
+            "summary": "Captured from My Applications",
+            "is_relevant": True,
+        }
+    )
+    bot = TelegramBot(repo=repo, token="fake", owner_chat_id="12345", llm_client=llm)
+    reply = bot.handle_update(
+        {"message": {"chat": {"id": 12345}, "caption": "My Applications"}},
+        screenshot_paths=[str(s1), str(s2)],
+    )
+    assert reply is not None
+    assert "Screenshot 1/2" in reply
+    assert "Screenshot 2/2" in reply
+    assert not os.path.exists(s1)
+    assert not os.path.exists(s2)
+    assert len(repo.get_open_pending_questions()) == 2

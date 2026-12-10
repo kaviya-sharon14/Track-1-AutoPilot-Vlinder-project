@@ -69,7 +69,12 @@ class TelegramBot:
             f.write(file_resp.content)
         return temp_path
 
-    def handle_update(self, update: dict[str, Any], screenshot_path: Optional[str] = None) -> Optional[str]:
+    def handle_update(
+        self,
+        update: dict[str, Any],
+        screenshot_path: Optional[str] = None,
+        screenshot_paths: Optional[list[str]] = None,
+    ) -> Optional[str]:
         """Process a single Telegram update dict and return the reply text (or None if unauthorized)."""
         msg = update.get("message") or update.get("edited_message")
         if not msg:
@@ -138,17 +143,29 @@ class TelegramBot:
             )
             return outcome.message
 
-        # 3. Screenshot capture
-        if photos or screenshot_path:
-            local_path = screenshot_path or self.download_file_to_temp(photos[-1]["file_id"])
-            outcome = process_capture(
-                self.repo,
-                text=text,
-                screenshot_path=local_path,
-                source="telegram",
-                llm_client=self.llm_client,
-            )
-            return outcome.message
+        # 3. Screenshot capture (single or multiple "My Applications" screenshots)
+        paths_to_process: list[str] = list(screenshot_paths or [])
+        if screenshot_path:
+            paths_to_process.append(screenshot_path)
+        if not paths_to_process:
+            if photos:
+                paths_to_process.append(self.download_file_to_temp(photos[-1]["file_id"]))
+            elif msg.get("document", {}).get("mime_type", "").startswith("image/"):
+                paths_to_process.append(self.download_file_to_temp(msg["document"]["file_id"]))
+
+        if paths_to_process:
+            replies: list[str] = []
+            for idx, local_path in enumerate(paths_to_process, start=1):
+                outcome = process_capture(
+                    self.repo,
+                    text=text,
+                    screenshot_path=local_path,
+                    source="telegram",
+                    llm_client=self.llm_client,
+                )
+                prefix = f"[Screenshot {idx}/{len(paths_to_process)}]\n" if len(paths_to_process) > 1 else ""
+                replies.append(prefix + outcome.message)
+            return "\n\n".join(replies)
 
         # 4. Call-ready lookup heuristic for short single-line queries without URLs
         if text and "http" not in lower and len(text.split()) <= 3 and not any(
