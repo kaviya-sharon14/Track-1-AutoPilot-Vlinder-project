@@ -175,3 +175,34 @@ def test_dashboard_manual_add_and_csv_import_with_duplicates(tmp_path) -> None:
         asyncio.run(_run())
     finally:
         state.repo, state.extension_token = prev_repo, prev_token
+
+
+def test_demo_seed_30_records_and_clear_preserves_real_rows(tmp_path) -> None:
+    db_file = str(tmp_path / "demo_test.db")
+    init_db(db_file)
+    repo = Repository(db_file)
+    repo.create_opportunity(
+        OpportunityCreate(type=OpportunityType.JOB, company="RealUserCo", role="SWE")
+    )
+
+    prev_repo, prev_token = state.repo, state.extension_token
+    state.repo = repo
+    state.extension_token = ""
+
+    async def _run() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            seeded = (await client.post("/api/demo/seed")).json()
+            assert seeded["seeded"] == 30
+            assert len(repo.list_opportunities()) == 31
+
+            cleared = (await client.delete("/api/demo/clear")).json()
+            assert cleared["removed"] == 30
+            remaining = repo.list_opportunities()
+            assert len(remaining) == 1
+            assert remaining[0].company == "RealUserCo"
+
+    try:
+        asyncio.run(_run())
+    finally:
+        state.repo, state.extension_token = prev_repo, prev_token
