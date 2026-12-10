@@ -4,9 +4,11 @@ from contextlib import asynccontextmanager
 from typing import Any, Callable, Optional
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from app.config import settings
+from app.dashboard import DASHBOARD_HTML
 from app.db.database import init_db
 from app.db.repository import Repository
 from app.models.schemas import Opportunity
@@ -108,6 +110,34 @@ def _verify_extension_token(x_extension_token: Optional[str]) -> None:
     expected = state.extension_token
     if expected and x_extension_token != expected:
         raise HTTPException(status_code=401, detail="Invalid or missing extension token")
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard_page() -> str:
+    """Serve the ApplyPilot web dashboard."""
+    return DASHBOARD_HTML
+
+
+@app.get("/api/dashboard")
+def api_dashboard() -> dict[str, Any]:
+    """Return opportunities, pending questions, and audit logs for the dashboard."""
+    repo = state.get_repo()
+    return {
+        "demo_mode": settings.demo_mode,
+        "opportunities": [o.model_dump(mode="json") for o in repo.list_opportunities()],
+        "pending_questions": [q.model_dump(mode="json") for q in repo.get_open_pending_questions()],
+        "audit_logs": [a.model_dump(mode="json") for a in repo.list_audit_logs(limit=25)],
+    }
+
+
+@app.post("/api/demo/seed")
+def api_demo_seed() -> dict[str, int]:
+    """Seed synthetic demo opportunities if the database is empty."""
+    from demo.seed_demo import seed_demo
+
+    repo = state.get_repo()
+    count = seed_demo(repo.db_path)
+    return {"seeded": count}
 
 
 @app.get("/health")
