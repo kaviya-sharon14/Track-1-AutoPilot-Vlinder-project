@@ -117,3 +117,40 @@ class CalendarSyncService:
             result=f"created event_id={event_id}",
         )
         return event_id
+
+    def sync_all_dates(self, opp: Opportunity, rounds: Optional[list] = None) -> list[str]:
+        """Create/update calendar events for primary due_at plus distinct event/round dates."""
+        created_ids: list[str] = []
+        primary_id = self.sync_event(opp)
+        if primary_id:
+            created_ids.append(primary_id)
+
+        extra_dates: list[tuple[str, str]] = []
+        if opp.registration_deadline and opp.registration_deadline != opp.due_at:
+            extra_dates.append(("Registration deadline", opp.registration_deadline))
+        if opp.start_date and opp.start_date != opp.due_at:
+            extra_dates.append(("Start date", opp.start_date))
+        if opp.end_date and opp.end_date != opp.due_at:
+            extra_dates.append(("End date", opp.end_date))
+        for rnd in rounds or []:
+            r_date = getattr(rnd, "start_at", "") or getattr(rnd, "end_at", "")
+            if r_date and r_date != opp.due_at:
+                extra_dates.append((getattr(rnd, "name", "Round"), r_date))
+
+        for label, date_str in extra_dates:
+            dt = parse_iso_datetime(date_str)
+            if dt is None:
+                continue
+            key = f"cal_evt:{opp.id}:{label}:{dt.date().isoformat()}"
+            if self.repo.get_preference(key):
+                continue
+            body = {
+                "summary": f"{opp.company} | {label}",
+                "description": f"{opp.role or opp.type.value}\nLink: {opp.link or '-'}",
+                "start": {"dateTime": dt.isoformat()},
+                "end": {"dateTime": (dt + timedelta(hours=1)).isoformat()},
+            }
+            eid = retry_with_backoff(lambda b=body: self.client.create_event(self.calendar_id, b))
+            self.repo.set_preference(key, eid)
+            created_ids.append(eid)
+        return created_ids

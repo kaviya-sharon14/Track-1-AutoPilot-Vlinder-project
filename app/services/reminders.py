@@ -19,25 +19,44 @@ def _utc_now(now: Optional[datetime] = None) -> datetime:
 def schedule_deadline_reminders(
     repo: Repository,
     opp: Opportunity,
+    rounds: Optional[list] = None,
     demo_mode: bool = False,
 ) -> list[str]:
-    """Schedule 48h and 3h deadline reminders (shortened in demo_mode) without duplicates."""
-    due_dt = parse_iso_datetime(opp.due_at)
-    if due_dt is None:
+    """Schedule 48h and 3h reminders for each event/round date without duplicates."""
+    dates_to_schedule: list[tuple[str, str]] = []
+    if opp.due_at:
+        dates_to_schedule.append(("deadline", opp.due_at))
+    if opp.registration_deadline and opp.registration_deadline != opp.due_at:
+        dates_to_schedule.append(("reg_deadline", opp.registration_deadline))
+    if opp.start_date:
+        dates_to_schedule.append(("start_date", opp.start_date))
+    if opp.end_date:
+        dates_to_schedule.append(("end_date", opp.end_date))
+    for idx, rnd in enumerate(rounds or [], start=1):
+        r_date = getattr(rnd, "end_at", "") or getattr(rnd, "start_at", "")
+        if r_date:
+            dates_to_schedule.append((f"round_{idx}", r_date))
+
+    if not dates_to_schedule:
         return []
 
     repo.clear_unsent_deadline_reminders(opp.id)
     if demo_mode:
-        offsets = [("deadline_48h", timedelta(minutes=2)), ("deadline_3h", timedelta(seconds=30))]
+        offsets = [("48h", timedelta(minutes=2)), ("3h", timedelta(seconds=30))]
     else:
-        offsets = [("deadline_48h", timedelta(hours=48)), ("deadline_3h", timedelta(hours=3))]
+        offsets = [("48h", timedelta(hours=48)), ("3h", timedelta(hours=3))]
 
     scheduled: list[str] = []
-    for kind, delta in offsets:
-        remind_at = (due_dt - delta).replace(microsecond=0).isoformat()
-        created = repo.add_reminder(opp.id, remind_at, kind)
-        if created is not None:
-            scheduled.append(kind)
+    for prefix, date_str in dates_to_schedule:
+        due_dt = parse_iso_datetime(date_str)
+        if due_dt is None:
+            continue
+        for suffix, delta in offsets:
+            kind = f"{prefix}_{suffix}"
+            remind_at = (due_dt - delta).replace(microsecond=0).isoformat()
+            created = repo.add_reminder(opp.id, remind_at, kind)
+            if created is not None:
+                scheduled.append(kind)
     return scheduled
 
 

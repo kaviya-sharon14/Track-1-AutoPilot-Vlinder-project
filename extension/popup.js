@@ -80,7 +80,7 @@ async function sendCapturePayload(payload, isRetry = false) {
       return false;
     }
 
-    if (data.status === "saved" && data.opportunity) {
+    if ((data.status === "saved" || data.status === "updated") && data.opportunity) {
       lastSavedOpp = data.opportunity;
       savedText.textContent = data.message;
       editCompany.value = data.opportunity.company || "";
@@ -114,7 +114,7 @@ trackBtn.addEventListener("click", async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const [{ result: pageText }] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: () => (document.body ? document.body.innerText.slice(0, 4000) : ""),
+    func: () => (document.body ? document.body.innerText.slice(0, 15000) : ""),
   });
 
   await sendCapturePayload({

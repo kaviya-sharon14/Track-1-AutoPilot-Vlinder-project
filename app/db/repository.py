@@ -321,10 +321,17 @@ class Repository:
             )
 
     def clear_unsent_deadline_reminders(self, opportunity_id: int) -> None:
-        """Remove unsent deadline reminders when a due_at date changes."""
+        """Remove unsent deadline/event reminders when dates change."""
         with get_connection(self.db_path) as conn:
             conn.execute(
-                "DELETE FROM reminders WHERE opportunity_id = ? AND sent_at IS NULL AND kind LIKE 'deadline_%'",
+                """
+                DELETE FROM reminders
+                WHERE opportunity_id = ?
+                  AND sent_at IS NULL
+                  AND (kind LIKE 'deadline_%' OR kind LIKE 'reg_deadline_%'
+                       OR kind LIKE 'start_date_%' OR kind LIKE 'end_date_%'
+                       OR kind LIKE 'round_%')
+                """,
                 (opportunity_id,),
             )
 

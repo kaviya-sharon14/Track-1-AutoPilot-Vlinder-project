@@ -125,11 +125,12 @@ async def lifespan(_app: FastAPI):
             bot.notify_owner(f"Google sign-in needed: {exc}")
 
     def _on_saved_or_updated(opp: Opportunity) -> None:
-        schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+        rounds = repo.list_rounds(opp.id)
+        schedule_deadline_reminders(repo, opp, rounds=rounds, demo_mode=settings.demo_mode)
         if sheets_sync:
             sheets_sync.sync_opportunity(opp)
-        if calendar_sync and opp.due_at:
-            calendar_sync.sync_event(opp)
+        if calendar_sync:
+            calendar_sync.sync_all_dates(opp, rounds=rounds)
 
     state.on_saved = _on_saved_or_updated
     if bot:
@@ -322,7 +323,7 @@ def api_capture(
         if state.on_saved:
             state.on_saved(opp)
         else:
-            schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+            schedule_deadline_reminders(repo, opp, rounds=repo.list_rounds(opp.id), demo_mode=settings.demo_mode)
 
     outcome = process_extension_capture(
         repo,

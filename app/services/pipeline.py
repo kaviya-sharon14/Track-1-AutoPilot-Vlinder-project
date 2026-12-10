@@ -159,6 +159,49 @@ def process_extension_capture(
     dups = repo.find_duplicates(ext.company, ext.role, ext.link) if ext.company else []
     if dups:
         existing = dups[0]
+        # Tracking another page of the same event updates the same card without duplicating
+        merge_fields = {}
+        for attr in (
+            "location",
+            "work_mode",
+            "platform",
+            "round",
+            "next_step",
+            "due_at",
+            "registration_deadline",
+            "start_date",
+            "end_date",
+        ):
+            new_val = getattr(ext, attr, "")
+            if new_val and new_val != getattr(existing, attr, ""):
+                merge_fields[attr] = new_val
+        if ext.rounds:
+            repo.replace_rounds(existing.id, ext.rounds)
+
+        if merge_fields or ext.rounds:
+            updated = repo.update_opportunity(existing.id, **merge_fields) or existing
+            repo.add_update(
+                existing.id,
+                source="extension",
+                source_message_id=f"ext-merge-{existing.id}-{updated.updated_at}",
+                summary=f"Updated from event page ({', '.join(merge_fields.keys()) or 'rounds'})",
+            )
+            repo.log_audit(
+                actor="extension",
+                action="capture",
+                input_summary=f"{updated.company} - {updated.role}",
+                decision="auto",
+                reason="Merged update from another page of same event",
+                result=f"updated #{existing.id}",
+            )
+            if on_saved:
+                on_saved(updated)
+            return CaptureOutcome(
+                status="updated",
+                message=f"Updated: {updated.company} - {updated.role or updated.type.value}",
+                opportunity=updated,
+            )
+
         repo.log_audit(
             actor="extension",
             action="capture",
@@ -203,14 +246,20 @@ def process_extension_capture(
             company=ext.company,
             role=ext.role,
             location=ext.location,
+            work_mode=ext.work_mode,
             platform=ext.platform,
             link=ext.link,
             status=initial_status,
             round=ext.round,
             next_step=ext.next_step,
             due_at=ext.due_at,
+            registration_deadline=ext.registration_deadline,
+            start_date=ext.start_date,
+            end_date=ext.end_date,
         )
     )
+    if ext.rounds:
+        repo.replace_rounds(opp.id, ext.rounds)
     repo.add_update(
         opp.id,
         source="extension",
@@ -268,14 +317,20 @@ def confirm_pending_question(
                 company=ext.company or "Unknown",
                 role=ext.role,
                 location=ext.location,
+                work_mode=ext.work_mode,
                 platform=ext.platform,
                 link=ext.link,
                 status=ext.status,
                 round=ext.round,
                 next_step=ext.next_step,
                 due_at=ext.due_at,
+                registration_deadline=ext.registration_deadline,
+                start_date=ext.start_date,
+                end_date=ext.end_date,
             )
         )
+        if ext.rounds:
+            repo.replace_rounds(opp.id, ext.rounds)
         repo.add_update(
             opp.id,
             source=payload.get("source", "telegram"),
