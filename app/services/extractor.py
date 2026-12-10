@@ -312,17 +312,17 @@ class LocalFallbackClient:
             elif len(remaining) == 1:
                 company = remaining[0]
 
-        # Extract WhatsApp / forwarded message style: "applied for <role> at <company>"
+        # Extract WhatsApp / forwarded message style: "applied/applying for <role> at <company>"
         if not company:
             m_both = re.search(
-                r"(?:applied|registered|shortlisted|selected)\s+(?:for|to)\s+(.+?)\s+(?:at|in|of)\s+([A-Z][A-Za-z0-9 &._-]{1,40})",
+                r"(?:applied|applying|registered|registering|shortlisted|selected)\s+(?:for|to)\s+(.+?)\s+(?:at|in|of)\s+([A-Z][A-Za-z0-9 &_-]{1,40})(?=[.,!\n]|$)",
                 text,
             )
             if m_both:
                 role = role or m_both.group(1).strip(" .,")
                 company = m_both.group(2).strip(" .,")
         if not company:
-            m_co = re.search(r"(?:at|to|for)\s+([A-Z][A-Za-z0-9 &._-]{1,35})", text)
+            m_co = re.search(r"(?:at|to|for)\s+([A-Z][A-Za-z0-9 &_-]{1,35})(?=[.,!\n]|$)", text)
             if m_co:
                 company = m_co.group(1).strip(" .,")
 
