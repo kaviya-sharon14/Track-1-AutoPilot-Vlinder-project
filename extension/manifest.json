@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "ApplyPilot - Track Applications & Hackathons",
+  "version": "0.1.0",
+  "description": "One-click Track button to capture job applications and hackathon registrations into ApplyPilot.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ApplyPilot Track"
+  }
+}

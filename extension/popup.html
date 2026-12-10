@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ApplyPilot</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>ApplyPilot</h1>
+    <p class="subtitle">Track this job or hackathon page</p>
+
+    <details id="settings-box">
+      <summary>Backend Settings</summary>
+      <label>
+        Backend URL
+        <input id="backend-url" type="text" value="http://127.0.0.1:8000" />
+      </label>
+      <label>
+        Extension Token
+        <input id="secret-token" type="password" placeholder="EXTENSION_SECRET_TOKEN" />
+      </label>
+      <button id="save-settings" class="secondary">Save Settings</button>
+    </details>
+
+    <button id="track-btn" class="primary">Track</button>
+
+    <div id="status-box" class="status hidden"></div>
+
+    <div id="confirm-box" class="confirm hidden">
+      <pre id="preview-text"></pre>
+      <div class="row">
+        <button id="confirm-btn" class="primary">Confirm &amp; Save</button>
+        <button id="cancel-btn" class="secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
