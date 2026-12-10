@@ -24,8 +24,22 @@
     </details>
 
     <button id="track-btn" class="primary">Track</button>
+    <button id="retry-btn" class="secondary hidden">Retry Pending Capture</button>
 
     <div id="status-box" class="status hidden"></div>
+
+    <div id="saved-box" class="confirm hidden">
+      <div id="saved-text" style="font-weight:600;margin-bottom:8px"></div>
+      <div id="edit-form" class="hidden" style="margin-bottom:8px">
+        <label>Company <input id="edit-company" type="text" /></label>
+        <label>Role <input id="edit-role" type="text" /></label>
+        <button id="save-edit-btn" class="primary" style="margin-top:4px">Save Edit</button>
+      </div>
+      <div class="row">
+        <button id="edit-toggle-btn" class="secondary">Edit</button>
+        <button id="undo-btn" class="secondary">Undo</button>
+      </div>
+    </div>
 
     <div id="confirm-box" class="confirm hidden">
       <pre id="preview-text"></pre>

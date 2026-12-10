@@ -20,7 +20,7 @@ from app.services.calendar_sync import CalendarSyncService, GoogleCalendarClient
 from app.services.extractor import LLMClient
 from app.services.gmail_watcher import GmailWatcher, GoogleGmailClient
 from app.services.google_auth import GoogleAuthExpiredError, load_google_credentials
-from app.services.pipeline import confirm_pending_question, process_capture
+from app.services.pipeline import confirm_pending_question, process_capture, process_extension_capture
 from app.services.reminders import (
     check_passed_interviews,
     dispatch_due_reminders,
@@ -291,17 +291,26 @@ def api_capture(
     x_owner_token: Optional[str] = Header(default=None),
 ) -> dict[str, Any]:
     _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
     combined = f"Title: {body.title}\nURL: {body.url}\n\n{body.text}".strip()
-    outcome = process_capture(
-        state.get_repo(),
+
+    def _on_saved(opp: Opportunity) -> None:
+        if state.on_saved:
+            state.on_saved(opp)
+        else:
+            schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+
+    outcome = process_extension_capture(
+        repo,
         text=combined,
-        source="extension",
         llm_client=state.llm_client,
+        on_saved=_on_saved,
     )
     return {
         "status": outcome.status,
         "message": outcome.message,
         "question_id": outcome.question_id,
+        "opportunity": outcome.opportunity.model_dump(mode="json") if outcome.opportunity else None,
     }
 
 

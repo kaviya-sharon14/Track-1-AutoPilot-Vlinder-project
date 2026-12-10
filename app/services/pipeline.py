@@ -5,7 +5,13 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from app.db.repository import Repository
-from app.models.schemas import ExtractedOpportunity, Opportunity, OpportunityCreate, OpportunityStatus
+from app.models.schemas import (
+    ExtractedOpportunity,
+    Opportunity,
+    OpportunityCreate,
+    OpportunityStatus,
+    OpportunityType,
+)
 from app.services.extractor import LLMClient, extract_from_screenshot_file, extract_opportunity
 from app.services.shield import mask_pii, scan_untrusted_input
 from app.services.validator import evaluate_policy
@@ -113,6 +119,116 @@ def process_capture(
         status="pending_confirmation",
         message=preview,
         question_id=q.id,
+    )
+
+
+def process_extension_capture(
+    repo: Repository,
+    text: str,
+    llm_client: Optional[LLMClient] = None,
+    on_saved: Optional[Callable[[Opportunity], None]] = None,
+) -> CaptureOutcome:
+    """Extension Track click: save immediately if company & role are clear; never duplicate."""
+    shield = scan_untrusted_input(text)
+    if shield.is_flagged:
+        repo.log_audit(
+            actor="extension",
+            action="capture",
+            input_summary=mask_pii(text)[:200],
+            decision="block",
+            reason=f"Hidden instruction detected: {', '.join(shield.reasons)}",
+            result="blocked",
+        )
+        return CaptureOutcome(
+            status="blocked",
+            message=f"Blocked: hidden instruction detected ({', '.join(shield.reasons)}).",
+        )
+
+    ext_res = extract_opportunity(shield.sanitized_text, client=llm_client)
+    ext = ext_res.opportunity
+    if ext is None or not ext.is_relevant:
+        if ext is not None and not ext.is_relevant:
+            return CaptureOutcome(status="blocked", message="Ignored: page is not a job or hackathon.")
+        q = repo.add_pending_question(
+            payload=json.dumps({"source": "extension", "raw": mask_pii(shield.sanitized_text)[:500]}),
+            question="Could not extract details clearly. Please enter Company and Role.",
+        )
+        return CaptureOutcome(status="pending_confirmation", message=q.question, question_id=q.id)
+
+    dups = repo.find_duplicates(ext.company, ext.role, ext.link) if ext.company else []
+    if dups:
+        existing = dups[0]
+        repo.log_audit(
+            actor="extension",
+            action="capture",
+            input_summary=f"{existing.company} - {existing.role}",
+            decision="auto",
+            reason="Duplicate prevented",
+            result=f"already_tracked #{existing.id}",
+        )
+        return CaptureOutcome(
+            status="already_tracked",
+            message=f"Already tracked: {existing.company} - {existing.role or existing.type.value}",
+            opportunity=existing,
+        )
+
+    unclear = (not ext.company.strip()) or (not ext.role.strip()) or (ext.confidence < 0.70)
+    if unclear:
+        preview = format_preview(ext, dups)
+        q = repo.add_pending_question(
+            payload=json.dumps(
+                {
+                    "kind": "new_capture",
+                    "source": "extension",
+                    "extracted": ext.model_dump(mode="json"),
+                }
+            ),
+            question="Company or role is unclear. Please confirm:\n" + preview,
+        )
+        return CaptureOutcome(
+            status="pending_confirmation",
+            message=q.question,
+            question_id=q.id,
+        )
+
+    initial_status = (
+        OpportunityStatus.REGISTERED
+        if ext.type == OpportunityType.HACKATHON
+        else OpportunityStatus.APPLIED
+    )
+    opp = repo.create_opportunity(
+        OpportunityCreate(
+            type=ext.type,
+            company=ext.company,
+            role=ext.role,
+            platform=ext.platform,
+            link=ext.link,
+            status=initial_status,
+            round=ext.round,
+            next_step=ext.next_step,
+            due_at=ext.due_at,
+        )
+    )
+    repo.add_update(
+        opp.id,
+        source="extension",
+        source_message_id=f"ext-{opp.id}",
+        summary=ext.summary or f"Tracked via extension ({opp.status.value})",
+    )
+    repo.log_audit(
+        actor="extension",
+        action="capture",
+        input_summary=f"{opp.company} - {opp.role}",
+        decision="auto",
+        reason="Extension Track click confirmed immediate save",
+        result=f"saved #{opp.id}",
+    )
+    if on_saved:
+        on_saved(opp)
+    return CaptureOutcome(
+        status="saved",
+        message=f"Saved: {opp.company} - {opp.role}",
+        opportunity=opp,
     )
 
 
