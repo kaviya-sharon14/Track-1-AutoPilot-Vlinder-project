@@ -10,8 +10,14 @@ from app.config import settings
 from app.db.database import init_db
 from app.db.repository import Repository
 from app.models.schemas import Opportunity
+from app.scheduler.jobs import create_scheduler, resume_on_startup
+from app.services.calendar_sync import CalendarSyncService, GoogleCalendarClient
 from app.services.extractor import LLMClient
+from app.services.gmail_watcher import GmailWatcher, GoogleGmailClient
+from app.services.google_auth import GoogleAuthExpiredError, load_google_credentials
 from app.services.pipeline import confirm_pending_question, process_capture
+from app.services.reminders import schedule_deadline_reminders
+from app.services.sheets_sync import GoogleSheetsClient, SheetsSyncService
 
 
 class CaptureRequest(BaseModel):
@@ -47,8 +53,52 @@ state = AppState()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db(settings.database_path)
-    state.get_repo()
-    yield
+    repo = state.get_repo()
+
+    from app.bot.telegram_bot import TelegramBot
+
+    bot = TelegramBot(repo=repo) if settings.telegram_bot_token else None
+    sheets_sync: Optional[SheetsSyncService] = None
+    calendar_sync: Optional[CalendarSyncService] = None
+    gmail_watcher: Optional[GmailWatcher] = None
+
+    try:
+        creds = load_google_credentials()
+        if settings.google_sheet_id:
+            sheets_sync = SheetsSyncService(repo, GoogleSheetsClient(creds))
+        calendar_sync = CalendarSyncService(repo, GoogleCalendarClient(creds))
+        gmail_watcher = GmailWatcher(
+            repo=repo,
+            gmail_client=GoogleGmailClient(creds),
+            on_notify=bot.notify_owner if bot else None,
+        )
+    except GoogleAuthExpiredError as exc:
+        if bot:
+            bot.notify_owner(f"Google sign-in needed: {exc}")
+
+    def _on_saved_or_updated(opp: Opportunity) -> None:
+        schedule_deadline_reminders(repo, opp, demo_mode=settings.demo_mode)
+        if sheets_sync:
+            sheets_sync.sync_opportunity(opp)
+        if calendar_sync and opp.due_at:
+            calendar_sync.sync_event(opp)
+
+    state.on_saved = _on_saved_or_updated
+    if bot:
+        bot.on_saved = _on_saved_or_updated
+        if gmail_watcher:
+            gmail_watcher.on_updated = _on_saved_or_updated
+            bot.on_check_now = lambda: str(gmail_watcher.poll_and_process())
+
+    scheduler = create_scheduler(repo, bot=bot, gmail_watcher=gmail_watcher)
+    if bot or gmail_watcher:
+        scheduler.start()
+        resume_on_startup(repo, bot)
+    try:
+        yield
+    finally:
+        if scheduler.running:
+            scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="ApplyPilot", version="0.1.0", lifespan=lifespan)
