@@ -147,7 +147,7 @@ def _strip_noise_segments(segments: list[str]) -> list[str]:
             continue
         if re.search(r"\b\d+\s*(?:to|-)\s*\d+\s*years?\s+of\s+experience\b", s, re.I):
             continue
-        if re.fullmatch(r"(?:naukri(?:\.com)?|linkedin|internshala|unstop|devfolio|indeed)", s, re.I):
+        if re.fullmatch(r"(?:naukri(?:\.com)?|linkedin|internshala|unstop|devfolio|indeed|\d{4})", s, re.I):
             continue
         cleaned.append(s)
     return cleaned

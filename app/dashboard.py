@@ -387,8 +387,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         <button id="open-msg-btn" class="secondary">Paste Message</button>
         <button id="open-csv-btn" class="secondary">Import CSV</button>
         <button id="check-rem-btn" class="secondary">Check Reminders</button>
-        <button id="demo-seed-btn" class="secondary" style="display:none">Load 30 Demo</button>
-        <button id="demo-clear-btn" class="secondary" style="display:none">Clear Demo</button>
         <button id="refresh-btn" class="secondary">Refresh</button>
         <button id="logout-btn" class="secondary" style="display:none">Logout</button>
       </div>
@@ -833,9 +831,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         dashboardData = await res.json();
         showBanner("global-banner", "");
         document.getElementById("demo-badge").style.display = dashboardData.demo_mode ? "inline-block" : "none";
-        const hasDemoRows = dashboardData.opportunities.some(o => o.is_demo);
-        document.getElementById("demo-clear-btn").style.display = hasDemoRows ? "inline-flex" : "none";
-        document.getElementById("demo-seed-btn").style.display = hasDemoRows ? "none" : "inline-flex";
         document.getElementById("sync-meta").textContent =
           "Auto-refreshes every 10s • Last updated " + new Date().toLocaleTimeString();
         renderSummary();
@@ -997,7 +992,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
               <div class="opp-title-row">
                 <span class="type-tag ${isHack ? "hackathon" : ""}">${typeLabel}</span>
                 <span class="opp-company">${esc(o.company)}</span>
-                ${o.is_demo ? '<span class="status-pill st-No-Response">DEMO</span>' : ""}
               </div>
               <span class="status-pill ${statusClass(o.status)}">${esc(o.status)}</span>
             </div>
@@ -1380,16 +1374,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     });
 
     document.getElementById("refresh-btn").addEventListener("click", loadDashboard);
-
-    document.getElementById("demo-seed-btn").addEventListener("click", async () => {
-      await apiFetch("/api/demo/seed", { method: "POST" });
-      await loadDashboard();
-    });
-
-    document.getElementById("demo-clear-btn").addEventListener("click", async () => {
-      await apiFetch("/api/demo/clear", { method: "DELETE" });
-      await loadDashboard();
-    });
 
     document.getElementById("login-btn").addEventListener("click", async () => {
       const token = document.getElementById("login-token").value.trim();

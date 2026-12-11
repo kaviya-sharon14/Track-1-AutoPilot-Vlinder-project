@@ -286,28 +286,6 @@ def api_check_reminders(
     return {"dispatched": count, "alerts": alerts}
 
 
-@app.post("/api/demo/seed")
-def api_demo_seed(
-    x_extension_token: Optional[str] = Header(default=None),
-    x_owner_token: Optional[str] = Header(default=None),
-) -> dict[str, int]:
-    _verify_owner_token(x_extension_token, x_owner_token)
-    from demo.seed_demo import seed_demo
-
-    repo = state.get_repo()
-    return {"seeded": seed_demo(repo.db_path)}
-
-
-@app.delete("/api/demo/clear")
-def api_demo_clear(
-    x_extension_token: Optional[str] = Header(default=None),
-    x_owner_token: Optional[str] = Header(default=None),
-) -> dict[str, int]:
-    _verify_owner_token(x_extension_token, x_owner_token)
-    removed = state.get_repo().clear_demo_opportunities()
-    return {"removed": removed}
-
-
 @app.get("/health")
 def health() -> dict[str, str]:
     return {

@@ -11,4 +11,4 @@
 | Method | 10-Item Time | Notes |
 | --- | --- | --- |
 | Manual tracking (sheet + calendar + reminders) | ~450s (45s/item est.) | Manual copy-paste across apps |
-| ApplyPilot pipeline (measured) | 483.71 ms | Automated extract + shield + SQLite |
+| ApplyPilot pipeline (measured) | 361.29 ms | Automated extract + shield + SQLite |
