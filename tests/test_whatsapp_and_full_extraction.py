@@ -121,7 +121,10 @@ def test_round_mark_done_and_whatsapp_cloud_api_masking(tmp_path) -> None:
 
     logs = repo.list_audit_logs()
     assert "9876543210" not in logs[0].input_summary
-    assert "3210" in logs[0].input_summary
+    assert "3210" not in logs[0].input_summary
+    assert "[REDACTED]" in logs[0].input_summary
+    assert "9876543210" not in repr(wa)
+    assert "wa-secret-token" not in repr(wa)
 
     # 3. API: mark Round 1 Done -> advances Round 2 to Current, plus WhatsApp preview endpoint
     prev_repo, prev_token = state.repo, state.extension_token
@@ -140,8 +143,33 @@ def test_round_mark_done_and_whatsapp_cloud_api_masking(tmp_path) -> None:
 
             wa_prev = (await client.post(f"/api/whatsapp/remind/{opp.id}")).json()
             assert "https://unstop.com/hack/autopilot" in wa_prev["preview"]
+            assert "9876543210" not in json.dumps(wa_prev)
 
     try:
         asyncio.run(_run())
     finally:
         state.repo, state.extension_token = prev_repo, prev_token
+
+
+def test_whatsapp_reads_number_from_env_safely(monkeypatch) -> None:
+    import importlib
+    import app.config as cfg
+
+    monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "env-token")
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "12345")
+    monkeypatch.setenv("WHATSAPP_RECIPIENT_NUMBER", "+15550109999")
+    importlib.reload(cfg)
+    try:
+        assert cfg.settings.whatsapp_recipient_number == "+15550109999"
+        notifier = WhatsAppNotifier(
+            access_token=cfg.settings.whatsapp_access_token,
+            phone_number_id=cfg.settings.whatsapp_phone_number_id,
+            recipient_number=cfg.settings.whatsapp_recipient_number,
+        )
+        assert notifier.is_configured is True
+        assert "15550109999" not in repr(notifier)
+    finally:
+        monkeypatch.delenv("WHATSAPP_ACCESS_TOKEN", raising=False)
+        monkeypatch.delenv("WHATSAPP_PHONE_NUMBER_ID", raising=False)
+        monkeypatch.delenv("WHATSAPP_RECIPIENT_NUMBER", raising=False)
+        importlib.reload(cfg)

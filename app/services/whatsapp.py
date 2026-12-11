@@ -9,7 +9,6 @@ from app.config import settings
 from app.db.repository import Repository
 from app.models.schemas import Opportunity
 from app.services.retry import retry_with_backoff
-from app.services.shield import mask_pii
 
 
 def _human_date(iso: str) -> str:
@@ -58,6 +57,9 @@ class WhatsAppNotifier:
         self.template_name = template_name or settings.whatsapp_template_name
         self.use_template = settings.whatsapp_use_template if use_template is None else use_template
         self._http_client = http_client
+
+    def __repr__(self) -> str:
+        return f"WhatsAppNotifier(configured={self.is_configured}, use_template={self.use_template})"
 
     @property
     def is_configured(self) -> bool:
@@ -124,7 +126,7 @@ class WhatsAppNotifier:
                 self.repo.log_audit(
                     actor="whatsapp",
                     action="send_reminder",
-                    input_summary=mask_pii(f"to {self.recipient_number} | {opp.company if opp else 'digest'}")[:180],
+                    input_summary=f"recipient=[REDACTED] | {opp.company if opp else 'digest'}"[:180],
                     decision="auto",
                     reason="Scheduled reminder via WhatsApp Cloud API",
                     result="sent",
@@ -135,7 +137,7 @@ class WhatsAppNotifier:
                 self.repo.log_audit(
                     actor="whatsapp",
                     action="send_reminder",
-                    input_summary=mask_pii(f"to {self.recipient_number}")[:180],
+                    input_summary="recipient=[REDACTED]",
                     decision="auto",
                     reason="WhatsApp Cloud API call failed after retries",
                     result=f"error: {type(exc).__name__}",
