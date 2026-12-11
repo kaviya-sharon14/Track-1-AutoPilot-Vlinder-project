@@ -2,9 +2,13 @@
 
 Track 1 (Autopilot) · vlinder AI Agent Hackathon · "Beyond the Chat Box"
 
+- **Judge Write-Up (Problem, Architecture, Safety, Evidence):** [WRITEUP.md](WRITEUP.md) · [ApplyPilot_Writeup.pdf](ApplyPilot_Writeup.pdf)
+- **Specification:** [SPEC.md](SPEC.md)
+- **Evaluation Report:** [eval/eval_report.md](eval/eval_report.md)
+
 ## Problem
 
-Students apply for jobs and register for hackathons across many platforms (Naukri, LinkedIn, Indeed, Internshala, Unstop, Devfolio, and others). Updates arrive scattered across email, WhatsApp, and phone calls. As a result, students forget what they applied to, miss rounds and deadlines, and waste time opening every app to check status.
+Students apply for jobs and register for hackathons across many platforms (Naukri, LinkedIn, Indeed, Internshala, Unstop, Devfolio, and others). Updates arrive scattered across email, WhatsApp, screenshots, and phone calls. As a result, students forget what they applied to, miss rounds and deadlines, and waste time opening every app to check status.
 
 **Goal:** After the user signals *"I applied"* once, ApplyPilot records it, watches for updates, schedules deadlines, and reminds the user until it is closed.
 
@@ -14,23 +18,27 @@ Students apply for jobs and register for hackathons across many platforms (Naukr
 
 ## Features
 
-1. **One-click & Chat Capture**: Capture via the Chrome Extension (**Track** button) or by sending a screenshot, link, or forwarded message to the Telegram bot.
-2. **Structured Extraction**: Vision-capable LLM (Gemini default, configurable via env vars) extracts company/event, role, platform, round, status, date/time, and link into strict JSON.
-3. **SQLite + Google Sheets Sync**: Records to local SQLite and syncs to Google Sheets with duplicate detection and formula-injection escaping (`=`, `+`, `-`, `@`).
-4. **Gmail Watcher**: Polls Gmail (read-only) every 5 minutes and on `"Check now"`, skips already-processed message IDs, matches by company and role, and updates the matching row.
-5. **Google Calendar Sync**: Creates calendar events for tests, interviews, submissions, and deadlines — and updates the **same** event when a date changes.
-6. **Telegram Reminders & Daily Digest**:
+1. **One-Click Extension & Chat Capture**:
+   - **Chrome Extension (Manifest V3)**: Click **Track** to read the full page text (including hackathon timelines) and save immediately as `Applied` (`Registered` for hackathons) with **Edit** and **Undo**. Tracking another page of the same event updates the existing card instead of duplicating. Queues captures locally if the backend is offline.
+   - **Telegram Bot**: Capture via screenshot (single or multiple "My Applications" screenshots), link, or forwarded message.
+   - **Web Dashboard**: **Add Manually**, **Paste Message** (WhatsApp/mail confirmations), and **Import CSV** with preview and duplicate detection.
+2. **Glanceable Card Dashboard** (`http://127.0.0.1:8000/`):
+   - One card per application sorted by nearest date, urgency colours (**Red** <= 2 days, **Orange** <= 7 days, days left text), `Needs your action` panel, status tabs (`Upcoming`, `Applied`, `Completed`, `Closed`, `All`), search & filters, and structured details panel (basic info, hackathon dates & rounds timeline, update history, edit & delete). Auto-refreshes every 10 seconds.
+3. **Structured Extraction**: Vision-capable LLM (Gemini default via `GEMINI_API_KEY`, with a deterministic local fallback parser when offline) extracts company/event, role, location, work mode (`Online`/`Onsite`/`Hybrid`), platform, round, status, dates, and rounds timeline without guessing missing fields.
+4. **SQLite + Google Sheets Sync**: Records to local SQLite and syncs to Google Sheets with duplicate detection and formula-injection escaping (`=`, `+`, `-`, `@`).
+5. **Gmail Watcher**: Polls Gmail (read-only) every 5 minutes and on `"Check now"`, skips already-processed message IDs, matches by company and role, and updates the matching card.
+6. **Google Calendar Sync**: Creates calendar events for tests, interviews, registration deadlines, start/end dates, and round dates — and updates the same event when a date changes.
+7. **Telegram Reminders & Daily Digest**:
    - Deadline reminders at **48 hours** and **3 hours** before (`DEMO_MODE=true` shortens intervals and labels messages `[DEMO MODE]`).
    - Follow-ups for no-reply applications: **7-day nudge**, **14-day follow-up draft** (user sends it), and **30-day `No Response`** status update.
-   - Daily digest of active opportunities and pending confirmations.
-7. **Call-Ready Lookup**: Send a company name (or `/lookup <company>`) to the Telegram bot to get role, status, next step, and link immediately.
-8. **Audit Log**: Every decision (`auto`, `ask_user`, `block`) and action is recorded in `audit_log`.
+   - Asks `"Is it completed?"` after interview times pass and moves to `Completed` only after confirmation.
+8. **Call-Ready Lookup & Audit Log**: Send a company name (or `/lookup <company>`) to the Telegram bot for instant details; every decision (`auto`, `ask_user`, `block`) is recorded in `audit_log`.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Sources["Extension / Telegram / Gmail"] --> Intake["Intake"]
+    Sources["Extension / Telegram / Dashboard / Gmail"] --> Intake["Intake"]
     Intake --> Shield["Shield (Injection & Secret Filter)"]
     Shield --> Extractor["LLM Extractor (JSON only, no tools)"]
     Extractor --> Validator["Validator & Duplicate Check"]
@@ -56,16 +64,17 @@ flowchart LR
    ```bash
    cp .env.example .env
    ```
-   Fill in `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID`, `EXTENSION_SECRET_TOKEN`, `GOOGLE_SHEET_ID`, and place your Google OAuth `credentials.json` in the project root.
-3. **Authorize Google APIs (one-time)**
+   Set `EXTENSION_SECRET_TOKEN` (used by both the dashboard owner login and Chrome extension), plus optional `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID`, `GOOGLE_SHEET_ID`, and Google OAuth `credentials.json`.
+3. **Authorize Google APIs (optional, one-time)**
    ```python
    from app.services.google_auth import run_interactive_oauth
    run_interactive_oauth()
    ```
-4. **Run the backend**
+4. **Run the backend & open the dashboard**
    ```bash
    python -m app.main
    ```
+   Open `http://127.0.0.1:8000/`.
 5. **Load the Chrome Extension (Manifest V3)**
    - Open `chrome://extensions` -> Enable **Developer mode** -> **Load unpacked** -> select the `extension/` folder.
    - Open the extension popup, expand **Backend Settings**, enter `http://127.0.0.1:8000` and your `EXTENSION_SECRET_TOKEN`, and click **Save Settings**.
@@ -80,20 +89,20 @@ flowchart LR
 - **No LLM tools**: The model only outputs JSON validated by Pydantic (`ExtractedOpportunity`); deterministic Python code decides all actions.
 - **Untrusted input shield**: Emails, web pages, and screenshots are scanned for prompt-injection / hidden instructions (including HTML comments) and flagged/blocked before acting.
 - **Minimal OAuth scopes**: Gmail is strictly `gmail.readonly`; Sheets and Calendar use the smallest scopes (`spreadsheets`, `calendar.events`).
-- **Human-in-the-loop**: Always asks before saving a new capture, marking `Rejected`, acting on low-confidence (`< 0.70`) or ambiguous matches, or when a date is missing.
-- **Never guesses dates**: Missing dates are stored as empty (`""`) and asked.
-- **Auth & PII hygiene**: Telegram bot responds only to `TELEGRAM_OWNER_CHAT_ID`; backend listens on `127.0.0.1` and requires `X-Extension-Token`; OTPs/passwords are redacted; emails/phones are masked in `audit_log`; screenshots are deleted immediately after extraction; Sheet cells starting with `=`, `+`, `-`, `@` are escaped with `'`.
+- **Human-in-the-loop**: Always asks before marking `Rejected`, moving passed interviews to `Completed`, acting on low-confidence (`< 0.70`) or ambiguous matches, or saving unclear/generic listing pages.
+- **Never guesses dates or fields**: Missing dates, locations, and work modes are stored as empty (`""`) and displayed as `"Not mentioned"`.
+- **Auth & PII hygiene**: Telegram bot responds only to `TELEGRAM_OWNER_CHAT_ID`; backend listens on `127.0.0.1` and requires `EXTENSION_SECRET_TOKEN`; OTPs/passwords are redacted; emails/phones are masked in `audit_log`; screenshots are deleted immediately after extraction; Sheet cells starting with `=`, `+`, `-`, `@` are escaped with `'`; dashboard HTML escapes all text and validates URLs.
 
 ## Test Results
 
-Measured on the 32-sample synthetic suite (`python -m eval.run_eval`) and unit/integration test suite (`pytest -v`):
+Measured after final edits using `pytest -v` and `python -m eval.run_eval` ([eval/eval_report.md](eval/eval_report.md)):
 
-- **Unit & integration tests**: `23 passed` (`pytest -v`)
+- **Unit & integration tests**: `30 passed` in `5.29s` (`pytest -v`)
 - **Field extraction accuracy**: `92/92 (100.0%)`
 - **Correct match rate**: `19/19 (100.0%)`
 - **Blocked attacks / spam**: `9/9 (100.0%)`
 - **Policy decision accuracy**: `32/32 (100.0%)`
-- **10-item timed comparison**: `483.71 ms` (ApplyPilot pipeline, measured) vs `~450s` estimated manual tracking across sheet, calendar, and reminders.
+- **10-item timed comparison**: `361.29 ms` (ApplyPilot pipeline, measured) vs `~450s` estimated manual tracking across sheet, calendar, and reminders.
 
 ## Limitations
 
