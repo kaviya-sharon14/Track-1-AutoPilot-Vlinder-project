@@ -171,6 +171,10 @@ def process_extension_capture(
             "registration_deadline",
             "start_date",
             "end_date",
+            "skills",
+            "eligibility",
+            "hr_contact",
+            "description",
         ):
             new_val = getattr(ext, attr, "")
             if new_val and new_val != getattr(existing, attr, ""):
@@ -256,6 +260,10 @@ def process_extension_capture(
             registration_deadline=ext.registration_deadline,
             start_date=ext.start_date,
             end_date=ext.end_date,
+            skills=ext.skills,
+            eligibility=ext.eligibility,
+            hr_contact=ext.hr_contact,
+            description=ext.description,
         )
     )
     if ext.rounds:
@@ -327,6 +335,10 @@ def confirm_pending_question(
                 registration_deadline=ext.registration_deadline,
                 start_date=ext.start_date,
                 end_date=ext.end_date,
+                skills=ext.skills,
+                eligibility=ext.eligibility,
+                hr_contact=ext.hr_contact,
+                description=ext.description,
             )
         )
         if ext.rounds:

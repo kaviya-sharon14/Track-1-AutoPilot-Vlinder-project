@@ -59,6 +59,10 @@ class ManualOpportunityRequest(BaseModel):
     registration_deadline: str = ""
     start_date: str = ""
     end_date: str = ""
+    skills: str = ""
+    eligibility: str = ""
+    hr_contact: str = ""
+    description: str = ""
 
 
 class OpportunityPatchRequest(BaseModel):
@@ -76,6 +80,10 @@ class OpportunityPatchRequest(BaseModel):
     registration_deadline: Optional[str] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
+    skills: Optional[str] = None
+    eligibility: Optional[str] = None
+    hr_contact: Optional[str] = None
+    description: Optional[str] = None
 
 
 class CsvPreviewRequest(BaseModel):
@@ -427,6 +435,10 @@ def api_manual_create(
             registration_deadline=body.registration_deadline,
             start_date=body.start_date,
             end_date=body.end_date,
+            skills=body.skills,
+            eligibility=body.eligibility,
+            hr_contact=body.hr_contact,
+            description=body.description,
         )
     )
     repo.add_update(
@@ -467,6 +479,73 @@ def api_opportunity_detail(
         "opportunity": opp.model_dump(mode="json"),
         "updates": [u.model_dump(mode="json") for u in updates],
         "rounds": [r.model_dump(mode="json") for r in rounds],
+    }
+
+
+@app.post("/api/opportunities/{opp_id}/rounds/{round_id}/done")
+def api_mark_round_done(
+    opp_id: int,
+    round_id: int,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    """Mark a stage/round as Done and advance the next Upcoming stage to Current."""
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    opp = repo.get_opportunity(opp_id)
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    rounds = repo.list_rounds(opp_id)
+    if not rounds:
+        raise HTTPException(status_code=404, detail="No rounds found")
+
+    from app.models.schemas import RoundItem
+
+    updated_items: list[RoundItem] = []
+    found = False
+    promoted_next: Optional[RoundItem] = None
+    for idx, r in enumerate(rounds):
+        status_val = r.status
+        if r.id == round_id:
+            status_val = "Done"
+            found = True
+        elif found and promoted_next is None and status_val == "Upcoming":
+            status_val = "Current"
+        item = RoundItem(
+            name=r.name,
+            start_at=r.start_at,
+            end_at=r.end_at,
+            description=r.description,
+            submission_needed=r.submission_needed,
+            status=status_val,  # type: ignore[arg-type]
+        )
+        if status_val == "Current" and promoted_next is None:
+            promoted_next = item
+        updated_items.append(item)
+
+    if not found:
+        raise HTTPException(status_code=404, detail="Round not found")
+
+    new_rounds = repo.replace_rounds(opp_id, updated_items)
+    if promoted_next:
+        opp = repo.update_opportunity(
+            opp_id,
+            round=promoted_next.name,
+            next_step=promoted_next.description or promoted_next.name,
+            due_at=promoted_next.end_at or promoted_next.start_at or opp.due_at,
+        ) or opp
+    else:
+        opp = repo.update_opportunity(opp_id, status=OpportunityStatus.COMPLETED) or opp
+
+    repo.add_update(
+        opp_id,
+        source="dashboard",
+        source_message_id=f"round-done-{opp_id}-{round_id}-{opp.updated_at}",
+        summary=f"Completed round #{round_id}; next: {opp.round or opp.status.value}",
+    )
+    return {
+        "opportunity": opp.model_dump(mode="json"),
+        "rounds": [r.model_dump(mode="json") for r in new_rounds],
     }
 
 
