@@ -26,6 +26,7 @@ class RoundItem(BaseModel):
     name: str = ""
     start_at: str = ""
     end_at: str = ""
+    description: str = ""
     submission_needed: bool = False
     status: Literal["Done", "Current", "Upcoming"] = "Upcoming"
 
@@ -52,6 +53,10 @@ class ExtractedOpportunity(BaseModel):
     registration_deadline: str = Field(default="", description="Hackathon registration deadline ISO or empty")
     start_date: str = Field(default="", description="Hackathon start date ISO or empty")
     end_date: str = Field(default="", description="Hackathon end date ISO or empty")
+    skills: str = Field(default="", description="Required skills extracted from page")
+    eligibility: str = Field(default="", description="Eligibility criteria / experience requirements")
+    hr_contact: str = Field(default="", description="Recruiter/HR contact info if explicitly listed")
+    description: str = Field(default="", description="Concise summary of role/event responsibilities or perks")
     rounds: list[RoundItem] = Field(default_factory=list)
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     summary: str = Field(default="", description="Short summary of the update or posting")
@@ -73,6 +78,10 @@ class OpportunityCreate(BaseModel):
     registration_deadline: str = ""
     start_date: str = ""
     end_date: str = ""
+    skills: str = ""
+    eligibility: str = ""
+    hr_contact: str = ""
+    description: str = ""
     calendar_event_id: str = ""
     is_demo: bool = False
 

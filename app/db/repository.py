@@ -36,8 +36,9 @@ class Repository:
                 INSERT INTO opportunities (
                     type, company, role, location, work_mode, platform, link, status,
                     round, next_step, due_at, registration_deadline, start_date, end_date,
+                    skills, eligibility, hr_contact, description,
                     calendar_event_id, is_demo, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     data.type.value,
@@ -54,6 +55,10 @@ class Repository:
                     data.registration_deadline.strip(),
                     data.start_date.strip(),
                     data.end_date.strip(),
+                    data.skills.strip(),
+                    data.eligibility.strip(),
+                    data.hr_contact.strip(),
+                    data.description.strip(),
                     data.calendar_event_id.strip(),
                     1 if data.is_demo else 0,
                     now,
@@ -83,7 +88,8 @@ class Repository:
         allowed = {
             "type", "company", "role", "location", "work_mode", "platform", "link",
             "status", "round", "next_step", "due_at",
-            "registration_deadline", "start_date", "end_date", "calendar_event_id",
+            "registration_deadline", "start_date", "end_date",
+            "skills", "eligibility", "hr_contact", "description", "calendar_event_id",
         }
         updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if not updates:
@@ -127,14 +133,15 @@ class Repository:
                 conn.execute(
                     """
                     INSERT INTO opportunity_rounds (
-                        opportunity_id, name, start_at, end_at, submission_needed, status, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        opportunity_id, name, start_at, end_at, description, submission_needed, status, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         opportunity_id,
                         r.name.strip(),
                         r.start_at.strip(),
                         r.end_at.strip(),
+                        r.description.strip(),
                         1 if r.submission_needed else 0,
                         r.status,
                         now,
@@ -151,6 +158,7 @@ class Repository:
                     name=row["name"],
                     start_at=row["start_at"],
                     end_at=row["end_at"],
+                    description=row["description"],
                     submission_needed=bool(row["submission_needed"]),
                     status=row["status"],
                 )
@@ -170,6 +178,7 @@ class Repository:
                     name=row["name"],
                     start_at=row["start_at"],
                     end_at=row["end_at"],
+                    description=row["description"],
                     submission_needed=bool(row["submission_needed"]),
                     status=row["status"],
                 )
@@ -188,6 +197,7 @@ class Repository:
                     name=row["name"],
                     start_at=row["start_at"],
                     end_at=row["end_at"],
+                    description=row["description"],
                     submission_needed=bool(row["submission_needed"]),
                     status=row["status"],
                 )

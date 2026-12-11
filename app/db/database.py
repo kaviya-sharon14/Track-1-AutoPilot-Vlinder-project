@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS opportunities (
     registration_deadline TEXT NOT NULL DEFAULT '',
     start_date TEXT NOT NULL DEFAULT '',
     end_date TEXT NOT NULL DEFAULT '',
+    skills TEXT NOT NULL DEFAULT '',
+    eligibility TEXT NOT NULL DEFAULT '',
+    hr_contact TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
     calendar_event_id TEXT NOT NULL DEFAULT '',
     is_demo INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -38,6 +42,7 @@ CREATE TABLE IF NOT EXISTS opportunity_rounds (
     name TEXT NOT NULL,
     start_at TEXT NOT NULL DEFAULT '',
     end_at TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
     submission_needed INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL CHECK (status IN ('Done', 'Current', 'Upcoming')) DEFAULT 'Upcoming',
     created_at TEXT NOT NULL,
@@ -120,9 +125,16 @@ def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
         ("registration_deadline", "TEXT NOT NULL DEFAULT ''"),
         ("start_date", "TEXT NOT NULL DEFAULT ''"),
         ("end_date", "TEXT NOT NULL DEFAULT ''"),
+        ("skills", "TEXT NOT NULL DEFAULT ''"),
+        ("eligibility", "TEXT NOT NULL DEFAULT ''"),
+        ("hr_contact", "TEXT NOT NULL DEFAULT ''"),
+        ("description", "TEXT NOT NULL DEFAULT ''"),
     ]:
         if col_name not in cols:
             conn.execute(f"ALTER TABLE opportunities ADD COLUMN {col_name} {col_def}")
+    r_cols = {r["name"] for r in conn.execute("PRAGMA table_info(opportunity_rounds)").fetchall()}
+    if "description" not in r_cols:
+        conn.execute("ALTER TABLE opportunity_rounds ADD COLUMN description TEXT NOT NULL DEFAULT ''")
     row = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='opportunities'"
     ).fetchone()
@@ -149,6 +161,10 @@ def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
                 registration_deadline TEXT NOT NULL DEFAULT '',
                 start_date TEXT NOT NULL DEFAULT '',
                 end_date TEXT NOT NULL DEFAULT '',
+                skills TEXT NOT NULL DEFAULT '',
+                eligibility TEXT NOT NULL DEFAULT '',
+                hr_contact TEXT NOT NULL DEFAULT '',
+                description TEXT NOT NULL DEFAULT '',
                 calendar_event_id TEXT NOT NULL DEFAULT '',
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
@@ -157,11 +173,13 @@ def _migrate_opportunities_table(conn: sqlite3.Connection) -> None:
             INSERT INTO opportunities_new (
                 id, type, company, role, location, work_mode, platform, link, status,
                 round, next_step, due_at, registration_deadline, start_date, end_date,
+                skills, eligibility, hr_contact, description,
                 calendar_event_id, is_demo, created_at, updated_at
             )
             SELECT
                 id, type, company, role, location, work_mode, platform, link, status,
                 round, next_step, due_at, registration_deadline, start_date, end_date,
+                skills, eligibility, hr_contact, description,
                 calendar_event_id, is_demo, created_at, updated_at
             FROM opportunities;
             DROP TABLE opportunities;
