@@ -16,6 +16,16 @@ Students apply for jobs and register for hackathons across many platforms (Naukr
 
 - Demo video link: `[Add your 3-minute demo video link here]`
 
+## Dashboard Preview
+
+| Owner Login | Glanceable Cards |
+| --- | --- |
+| ![Owner Login](docs/screenshots/01_login_page.png) | ![Dashboard Cards](docs/screenshots/02_dashboard_cards.png) |
+
+| Hackathon Stages & Rounds Details | Full Job Details (Skills, Criteria & Contact) |
+| --- | --- |
+| ![Hackathon Details](docs/screenshots/03_hackathon_details.png) | ![Job Details](docs/screenshots/04_job_details.png) |
+
 ## Features
 
 1. **One-Click Extension & Chat Capture**:
@@ -32,6 +42,7 @@ Students apply for jobs and register for hackathons across many platforms (Naukr
    - Deadline reminders at **48 hours** and **3 hours** before (`DEMO_MODE=true` shortens intervals and labels messages `[DEMO MODE]`).
    - Follow-ups for no-reply applications: **7-day nudge**, **14-day follow-up draft** (user sends it), and **30-day `No Response`** status update.
    - Asks `"Is it completed?"` after interview times pass and moves to `Completed` only after confirmation.
+   - **Official WhatsApp Cloud API Reminders** (`app/services/whatsapp.py`): Sends reminders with applied date, next round date, task instructions, and the clickable official website link using Meta's official Cloud API (secrets & recipient phone number stay exclusively in gitignored `.env` and are masked in logs).
 8. **Call-Ready Lookup & Audit Log**: Send a company name (or `/lookup <company>`) to the Telegram bot for instant details; every decision (`auto`, `ask_user`, `block`) is recorded in `audit_log`.
 
 ## Architecture
@@ -64,7 +75,7 @@ flowchart LR
    ```bash
    cp .env.example .env
    ```
-   Set `EXTENSION_SECRET_TOKEN` (used by both the dashboard owner login and Chrome extension), plus optional `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID`, `GOOGLE_SHEET_ID`, and Google OAuth `credentials.json`.
+   Set `EXTENSION_SECRET_TOKEN` (used by both the dashboard owner login and Chrome extension), plus optional `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_CHAT_ID`, `GOOGLE_SHEET_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_RECIPIENT_NUMBER` (stored only in `.env`, never committed to Git), and Google OAuth `credentials.json`.
 3. **Authorize Google APIs (optional, one-time)**
    ```python
    from app.services.google_auth import run_interactive_oauth
@@ -97,12 +108,12 @@ flowchart LR
 
 Measured after final edits using `pytest -v` and `python -m eval.run_eval` ([eval/eval_report.md](eval/eval_report.md)):
 
-- **Unit & integration tests**: `30 passed` in `5.29s` (`pytest -v`)
+- **Unit & integration tests**: `32 passed` in `4.87s` (`pytest -v`)
 - **Field extraction accuracy**: `92/92 (100.0%)`
 - **Correct match rate**: `19/19 (100.0%)`
 - **Blocked attacks / spam**: `9/9 (100.0%)`
 - **Policy decision accuracy**: `32/32 (100.0%)`
-- **10-item timed comparison**: `361.29 ms` (ApplyPilot pipeline, measured) vs `~450s` estimated manual tracking across sheet, calendar, and reminders.
+- **10-item timed comparison**: `398.70 ms` (ApplyPilot pipeline, measured) vs `~450s` estimated manual tracking across sheet, calendar, and reminders.
 
 ## Limitations
 

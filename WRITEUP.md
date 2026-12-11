@@ -82,7 +82,7 @@ ApplyPilot enforces defense-in-depth so untrusted web pages, emails, and screens
 All checks below were executed against the repository after the final edits:
 
 ### Automated Test Suite (`pytest -v`)
-- **Result:** **30 passed** in **5.29s** (0 failed, 0 warnings).
+- **Result:** **32 passed** in **4.87s** (0 failed, 0 warnings).
 - **Verified behaviors:**
   - SQLite storage, schema migrations, duplicate detection, idempotent `source_message_id` updates, and idempotent reminders (`tests/test_db.py`).
   - JSON schema validation, 1-retry recovery on malformed output, and guaranteed screenshot deletion after extraction (`tests/test_extractor.py`).
@@ -90,6 +90,7 @@ All checks below were executed against the repository after the final edits:
   - Telegram owner verification, single/multiple "My Applications" screenshot capture, confirmation flow, and call-ready lookup (`tests/test_telegram_capture.py`).
   - Extension immediate-save (`Applied` for jobs, `Registered` for hackathons), duplicate prevention, unclear-field confirmation, Undo, and token enforcement (`tests/test_extension_api.py`).
   - Naukri location/company separation, generic listing rejection, hackathon multi-date timeline extraction, same-event card updates, multi-date calendar/reminder sync, and WhatsApp message capture (`tests/test_redesign_extraction_and_events.py`).
+  - Full-page job clarity (`skills`, `eligibility`, `hr_contact`, `description`, no date guessing), round completion progression, and official WhatsApp Cloud API payload & phone-number masking (`tests/test_whatsapp_and_full_extraction.py`).
   - Google Sheets formula-injection escaping and zero duplicate rows on repeated syncs (`tests/test_sheets_sync.py`).
   - Gmail polling updates and duplicate message skipping (`tests/test_gmail_watcher.py`).
   - Calendar single-event updates on date move, 48h/3h reminders, 7d/14d/30d follow-ups, and daily digest (`tests/test_calendar_reminders.py`).
@@ -102,4 +103,4 @@ Evaluated on **32 synthetic samples** (`eval/synthetic_samples.json`) covering s
 - **Correct match rate:** `19/19 (100.0%)`
 - **Blocked attacks & spam:** `9/9 (100.0%)`
 - **Policy decision accuracy:** `32/32 (100.0%)`
-- **10-item timed comparison:** `361.29 ms` (ApplyPilot automated pipeline, measured) vs `~450s` estimated manual tracking across spreadsheet, calendar, and reminders.
+- **10-item timed comparison:** `398.70 ms` (ApplyPilot automated pipeline, measured) vs `~450s` estimated manual tracking across spreadsheet, calendar, and reminders.
