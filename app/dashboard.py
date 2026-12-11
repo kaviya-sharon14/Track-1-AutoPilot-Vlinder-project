@@ -840,6 +840,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         document.getElementById("login-view").style.display = "none";
         document.getElementById("app-view").style.display = "block";
         await loadDashboard();
+        if (location.hash && location.hash.startsWith("#detail=")) {
+          const targetId = parseInt(location.hash.slice(8), 10);
+          if (!isNaN(targetId)) await openDetail(targetId);
+        }
         if (refreshTimer) clearInterval(refreshTimer);
         refreshTimer = setInterval(loadDashboard, 10000);
       } catch (err) {

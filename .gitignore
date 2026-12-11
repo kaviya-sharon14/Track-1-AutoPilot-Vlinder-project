@@ -29,6 +29,7 @@ data/
 # Screenshots & temp media
 screenshots/
 *.png
+!docs/screenshots/*.png
 *.jpg
 *.jpeg
 *.webp
