@@ -264,12 +264,14 @@ class LocalFallbackClient:
             status = "Selected"
 
         work_mode = ""
-        if re.search(r"\b(online|virtual|remote|work from home|wfh)\b", lower):
-            work_mode = "Online"
-        elif re.search(r"\bhybrid\b", lower):
+        if re.search(r"\bhybrid\b", lower):
             work_mode = "Hybrid"
         elif re.search(r"\b(onsite|on-site|in-person|offline|in office)\b", lower):
             work_mode = "Onsite"
+        elif re.search(r"\b(remote|work from home|wfh|virtual|online\s+hackathon|mode\s*:\s*online)\b", lower):
+            work_mode = "Online"
+        elif re.search(r"\bonline\b(?!\s+(?:assessment|test|coding|quiz|round|exam))", lower):
+            work_mode = "Online"
 
         company = ""
         role = ""
