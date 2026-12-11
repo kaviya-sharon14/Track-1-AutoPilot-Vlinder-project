@@ -27,6 +27,7 @@ from app.services.reminders import (
     schedule_deadline_reminders,
 )
 from app.services.sheets_sync import GoogleSheetsClient, SheetsSyncService
+from app.services.whatsapp import WhatsAppNotifier, format_whatsapp_reminder
 
 
 class CaptureRequest(BaseModel):
@@ -155,7 +156,12 @@ async def lifespan(_app: FastAPI):
             gmail_watcher.on_updated = _on_saved_or_updated
             bot.on_check_now = lambda: str(gmail_watcher.poll_and_process())
 
-    scheduler = create_scheduler(repo, bot=bot, gmail_watcher=gmail_watcher)
+    scheduler = create_scheduler(
+        repo,
+        bot=bot,
+        gmail_watcher=gmail_watcher,
+        whatsapp=WhatsAppNotifier(repo=repo),
+    )
     if bot or gmail_watcher:
         scheduler.start()
         resume_on_startup(repo, bot)
@@ -290,8 +296,37 @@ def api_check_reminders(
     _verify_owner_token(x_extension_token, x_owner_token)
     repo = state.get_repo()
     alerts: list[str] = []
-    count = dispatch_due_reminders(repo, alerts.append, demo_mode=settings.demo_mode)
-    return {"dispatched": count, "alerts": alerts}
+    wa = WhatsAppNotifier(repo=repo)
+
+    def _collect_and_send(msg: str) -> None:
+        alerts.append(msg)
+        if wa.is_configured:
+            wa.send_reminder(msg)
+
+    count = dispatch_due_reminders(repo, _collect_and_send, demo_mode=settings.demo_mode)
+    return {"dispatched": count, "alerts": alerts, "whatsapp_enabled": wa.is_configured}
+
+
+@app.post("/api/whatsapp/remind/{opp_id}")
+def api_send_whatsapp_reminder(
+    opp_id: int,
+    x_extension_token: Optional[str] = Header(default=None),
+    x_owner_token: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    """Send or preview a WhatsApp reminder for a specific opportunity (official link included)."""
+    _verify_owner_token(x_extension_token, x_owner_token)
+    repo = state.get_repo()
+    opp = repo.get_opportunity(opp_id)
+    if not opp:
+        raise HTTPException(status_code=404, detail="Opportunity not found")
+    msg = format_whatsapp_reminder(opp)
+    wa = WhatsAppNotifier(repo=repo)
+    sent = wa.send_reminder(msg, opp=opp) if wa.is_configured else False
+    return {
+        "sent": sent,
+        "whatsapp_configured": wa.is_configured,
+        "preview": msg,
+    }
 
 
 @app.get("/health")

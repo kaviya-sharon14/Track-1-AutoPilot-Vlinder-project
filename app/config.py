@@ -29,5 +29,11 @@ class Settings:
     google_sheet_id: str = os.getenv("GOOGLE_SHEET_ID", "")
     google_calendar_id: str = os.getenv("GOOGLE_CALENDAR_ID", "primary")
 
+    whatsapp_access_token: str = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
+    whatsapp_phone_number_id: str = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
+    whatsapp_recipient_number: str = os.getenv("WHATSAPP_RECIPIENT_NUMBER", "")
+    whatsapp_template_name: str = os.getenv("WHATSAPP_TEMPLATE_NAME", "applypilot_reminder")
+    whatsapp_use_template: bool = os.getenv("WHATSAPP_USE_TEMPLATE", "true").lower() == "true"
+
 
 settings = Settings()

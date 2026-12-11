@@ -9,6 +9,7 @@ from app.config import settings
 from app.db.repository import Repository
 from app.services.gmail_watcher import GmailWatcher
 from app.services.reminders import build_daily_digest, dispatch_due_reminders, process_followups
+from app.services.whatsapp import WhatsAppNotifier
 
 
 def resume_on_startup(repo: Repository, bot: Optional[TelegramBot]) -> None:
@@ -28,6 +29,7 @@ def create_scheduler(
     repo: Repository,
     bot: Optional[TelegramBot] = None,
     gmail_watcher: Optional[GmailWatcher] = None,
+    whatsapp: Optional[WhatsAppNotifier] = None,
 ) -> BackgroundScheduler:
     """Create and configure the background APScheduler instance."""
     scheduler = BackgroundScheduler()
@@ -41,10 +43,15 @@ def create_scheduler(
         )
 
     def _reminder_tick() -> None:
-        notify = bot.notify_owner if bot else (lambda _msg: None)
-        dispatch_due_reminders(repo, notify, demo_mode=settings.demo_mode)
+        def _notify(msg: str) -> None:
+            if bot:
+                bot.notify_owner(msg)
+            if whatsapp and whatsapp.is_configured:
+                whatsapp.send_reminder(msg)
+
+        dispatch_due_reminders(repo, _notify, demo_mode=settings.demo_mode)
         for msg in process_followups(repo, demo_mode=settings.demo_mode):
-            notify(msg)
+            _notify(msg)
 
     scheduler.add_job(_reminder_tick, "interval", minutes=1, id="reminders_tick", max_instances=1)
 
