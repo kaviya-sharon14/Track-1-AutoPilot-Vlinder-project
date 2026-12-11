@@ -480,14 +480,16 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     <div class="modal">
       <div class="modal-head">
         <h2 id="detail-title">Application Details</h2>
-        <div style="display:flex;gap:8px;align-items:center">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button id="wa-remind-btn" class="ok sm">WhatsApp Reminder</button>
           <button id="toggle-edit-btn" class="secondary sm">Edit</button>
           <button class="secondary sm" onclick="closeModal('detail-modal')">Close</button>
         </div>
       </div>
       <div id="detail-error" class="banner"></div>
+      <div id="wa-preview-box" class="banner"></div>
 
-      <!-- 4. Next step highlighted at the top -->
+      <!-- Highlighted Next step at the top -->
       <div id="detail-next-box" class="detail-highlight"></div>
 
       <!-- Read-only structured view -->
@@ -497,22 +499,29 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
           <div id="detail-basic" class="kv-grid"></div>
         </div>
 
+        <div class="detail-section">
+          <h3>2. Skills, Criteria &amp; Overview</h3>
+          <div id="detail-clarity" class="kv-grid"></div>
+        </div>
+
         <div id="detail-dates-section" class="detail-section" style="display:none">
-          <h3>2. Dates</h3>
+          <h3>3. Dates</h3>
           <div id="detail-dates" class="kv-grid"></div>
         </div>
 
         <div id="detail-rounds-section" class="detail-section" style="display:none">
-          <h3>3. Rounds Timeline</h3>
+          <h3>4. Stages &amp; Rounds Timeline</h3>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Round</th>
+                  <th>Stage / Round</th>
                   <th>Start</th>
                   <th>End</th>
-                  <th>Submission needed</th>
+                  <th>What to do</th>
+                  <th>Submission</th>
                   <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody id="detail-rounds-body"></tbody>
@@ -565,7 +574,15 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
           <div class="form-field"><label>Start date</label><input id="ed-start-date" /></div>
           <div class="form-field"><label>End date</label><input id="ed-end-date" /></div>
         </div>
-        <div class="form-field" style="margin-bottom:12px"><label>Link</label><input id="ed-link" /></div>
+        <div class="form-grid">
+          <div class="form-field"><label>Required Skills</label><input id="ed-skills" placeholder="Python, SQL, React..." /></div>
+          <div class="form-field"><label>Eligibility / Criteria</label><input id="ed-eligibility" placeholder="0-2 yrs exp, B.Tech, CGPA..." /></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-field"><label>HR / Recruiter Contact</label><input id="ed-hr" placeholder="Email or phone if mentioned" /></div>
+          <div class="form-field"><label>Link</label><input id="ed-link" /></div>
+        </div>
+        <div class="form-field" style="margin-bottom:12px"><label>Role / Event Overview</label><textarea id="ed-desc" style="min-height:70px"></textarea></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button id="save-edit-btn">Save Changes</button>
           <button id="cancel-edit-btn" class="secondary">Cancel Edit</button>
@@ -633,7 +650,13 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         <div class="form-field"><label>Start date</label><input id="add-start-date" type="datetime-local" /></div>
         <div class="form-field"><label>End date</label><input id="add-end-date" type="datetime-local" /></div>
       </div>
-      <div class="form-field" style="margin-bottom:10px"><label>Next step</label><input id="add-next" /></div>
+      <div class="form-grid">
+        <div class="form-field"><label>Skills</label><input id="add-skills" placeholder="Python, SQL..." /></div>
+        <div class="form-field"><label>Eligibility / Criteria</label><input id="add-eligibility" placeholder="Experience / degree criteria" /></div>
+        <div class="form-field"><label>HR / Contact</label><input id="add-hr" placeholder="HR phone or email (optional)" /></div>
+        <div class="form-field"><label>Next step</label><input id="add-next" /></div>
+      </div>
+      <div class="form-field" style="margin-bottom:10px"><label>Overview / Notes</label><input id="add-desc" /></div>
       <div class="form-field" style="margin-bottom:12px"><label>Link</label><input id="add-link" placeholder="https://..." /></div>
       <div id="add-preview-box" class="card" style="display:none;margin-bottom:12px;background:#0f172a"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -984,7 +1007,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         const nextLabel = [o.round, o.next_step].filter(Boolean).join(" — ") || "Waiting for update";
         const nextLine = nextDate
           ? `${esc(nextLabel)} · ${fmtFullDate(nextDate)}${urg.daysText ? ` · ${urg.daysText}` : ""}`
-          : `${esc(nextLabel)} · Date: Not mentioned`;
+          : `${esc(nextLabel)} · Interview / Round Date: Not mentioned`;
+        const skillsLine = o.skills
+          ? `<div class="sub" style="margin-bottom:10px">Skills: ${esc(o.skills)}</div>`
+          : "";
 
         return `
           <div class="opp-card ${urg.cls}">
@@ -997,6 +1023,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
             </div>
 
             <div class="opp-meta">${metaParts}</div>
+            ${skillsLine}
 
             <div class="opp-next ${urg.cls}">
               <span>NEXT: ${nextLine}</span>
@@ -1035,6 +1062,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     async function openDetail(id) {
       currentDetailId = id;
       showBanner("detail-error", "");
+      showBanner("wa-preview-box", "");
       setEditMode(false);
       document.getElementById("delete-confirm-box").style.display = "none";
       document.getElementById("delete-ask-btn").style.display = "inline-flex";
@@ -1056,7 +1084,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       const stepText = [o.round, o.next_step].filter(Boolean).join(" — ") || "Waiting for update";
       nextBox.textContent = nextDate
         ? `NEXT STEP: ${stepText} · ${fmtFullDate(nextDate)}${urg.daysText ? ` (${urg.daysText})` : ""}`
-        : `NEXT STEP: ${stepText} · Due date: Not mentioned`;
+        : `NEXT STEP: ${stepText} · Applied on ${fmtShortDate(o.created_at)} (Next date: Not mentioned)`;
 
       // 1. Basic Info
       const href = safeUrl(o.link);
@@ -1066,10 +1094,19 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         kvItem("Platform", esc(o.platform || "Not mentioned")),
         kvItem("Location", esc(o.location || "Not mentioned")),
         kvItem("Work mode", esc(o.work_mode || "Not mentioned")),
-        kvItem("Link", href ? `<a href="${esc(href)}" target="_blank" rel="noopener">Open link</a>` : "Not mentioned"),
+        kvItem("Applied date", fmtFullDate(o.created_at)),
+        kvItem("HR / Contact", esc(o.hr_contact || "Not mentioned")),
+        kvItem("Official link", href ? `<a href="${esc(href)}" target="_blank" rel="noopener">Open official page</a>` : "Not mentioned"),
       ].join("");
 
-      // 2 & 3: Dates and Rounds Timeline (hidden for normal jobs!)
+      // 2. Skills, Criteria & Overview
+      document.getElementById("detail-clarity").innerHTML = [
+        kvItem("Skills", esc(o.skills || "Not mentioned")),
+        kvItem("Eligibility / Criteria", esc(o.eligibility || "Not mentioned")),
+        kvItem("Overview", esc(o.description || "Not mentioned")),
+      ].join("");
+
+      // 3 & 4: Dates (Hackathons only) and Stages / Rounds Timeline
       const datesSec = document.getElementById("detail-dates-section");
       const roundsSec = document.getElementById("detail-rounds-section");
       if (isHack) {
@@ -1079,7 +1116,11 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
           kvItem("Start date", fmtFullDate(o.start_date)),
           kvItem("End date", fmtFullDate(o.end_date)),
         ].join("");
+      } else {
+        datesSec.style.display = "none";
+      }
 
+      if (isHack || rounds.length > 0) {
         roundsSec.style.display = "block";
         const rBody = document.getElementById("detail-rounds-body");
         rBody.innerHTML = rounds.length
@@ -1088,13 +1129,14 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
                 <td><strong>${esc(r.name || "Not mentioned")}</strong></td>
                 <td>${fmtFullDate(r.start_at)}</td>
                 <td>${fmtFullDate(r.end_at)}</td>
+                <td>${esc(r.description || "Not mentioned")}</td>
                 <td>${r.submission_needed ? "Yes" : "No"}</td>
                 <td><span class="status-pill ${statusClass(r.status)}">${esc(r.status)}</span></td>
+                <td>${r.status !== "Done" ? `<button class="ok sm" onclick="markRoundDone(${o.id}, ${r.id})">Mark Done</button>` : "-"}</td>
               </tr>
             `).join("")
-          : '<tr><td colspan="5" class="empty">No rounds mentioned yet.</td></tr>';
+          : '<tr><td colspan="7" class="empty">No stages mentioned yet.</td></tr>';
       } else {
-        datesSec.style.display = "none";
         roundsSec.style.display = "none";
       }
 
@@ -1112,6 +1154,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       document.getElementById("ed-reg-deadline").value = o.registration_deadline || "";
       document.getElementById("ed-start-date").value = o.start_date || "";
       document.getElementById("ed-end-date").value = o.end_date || "";
+      document.getElementById("ed-skills").value = o.skills || "";
+      document.getElementById("ed-eligibility").value = o.eligibility || "";
+      document.getElementById("ed-hr").value = o.hr_contact || "";
+      document.getElementById("ed-desc").value = o.description || "";
       document.getElementById("ed-link").value = o.link || "";
       document.getElementById("ed-hackathon-dates").style.display = isHack ? "grid" : "none";
 
@@ -1141,6 +1187,25 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       document.getElementById("add-hackathon-dates").style.display = e.target.value === "hackathon" ? "grid" : "none";
     });
 
+    async function markRoundDone(oppId, roundId) {
+      await apiFetch(`/api/opportunities/${oppId}/rounds/${roundId}/done`, { method: "POST" });
+      await openDetail(oppId);
+      await loadDashboard();
+    }
+
+    document.getElementById("wa-remind-btn").addEventListener("click", async () => {
+      if (!currentDetailId) return;
+      const res = await apiFetch(`/api/whatsapp/remind/${currentDetailId}`, { method: "POST" });
+      const data = await res.json();
+      const statusLabel = data.sent
+        ? "WhatsApp reminder sent!"
+        : (data.whatsapp_configured ? "WhatsApp send failed (check token/template)." : "WhatsApp preview (add WHATSAPP_* to .env to send live):");
+      const box = document.getElementById("wa-preview-box");
+      box.className = "banner info";
+      box.style.whiteSpace = "pre-wrap";
+      box.textContent = `${statusLabel}\n\n${data.preview}`;
+    });
+
     document.getElementById("save-edit-btn").addEventListener("click", async () => {
       if (!currentDetailId) return;
       const body = {
@@ -1157,6 +1222,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         registration_deadline: document.getElementById("ed-reg-deadline").value.trim(),
         start_date: document.getElementById("ed-start-date").value.trim(),
         end_date: document.getElementById("ed-end-date").value.trim(),
+        skills: document.getElementById("ed-skills").value.trim(),
+        eligibility: document.getElementById("ed-eligibility").value.trim(),
+        hr_contact: document.getElementById("ed-hr").value.trim(),
+        description: document.getElementById("ed-desc").value.trim(),
         link: document.getElementById("ed-link").value.trim(),
       };
       const res = await apiFetch(`/api/opportunities/${currentDetailId}`, {
@@ -1256,6 +1325,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         registration_deadline: normDateInput(document.getElementById("add-reg-deadline").value.trim()),
         start_date: normDateInput(document.getElementById("add-start-date").value.trim()),
         end_date: normDateInput(document.getElementById("add-end-date").value.trim()),
+        skills: document.getElementById("add-skills").value.trim(),
+        eligibility: document.getElementById("add-eligibility").value.trim(),
+        hr_contact: document.getElementById("add-hr").value.trim(),
+        description: document.getElementById("add-desc").value.trim(),
         next_step: document.getElementById("add-next").value.trim(),
         link: document.getElementById("add-link").value.trim(),
       };
@@ -1281,7 +1354,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       });
       if (!res.ok) { showBanner("add-msg", "Failed to save.", "error"); return; }
       closeModal("add-modal");
-      ["add-company", "add-role", "add-location", "add-platform", "add-due", "add-reg-deadline", "add-start-date", "add-end-date", "add-next", "add-link"].forEach(id => {
+      ["add-company", "add-role", "add-location", "add-platform", "add-due", "add-reg-deadline", "add-start-date", "add-end-date", "add-skills", "add-eligibility", "add-hr", "add-desc", "add-next", "add-link"].forEach(id => {
         document.getElementById(id).value = "";
       });
       await loadDashboard();
